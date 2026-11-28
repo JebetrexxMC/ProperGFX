@@ -66,6 +66,40 @@ void main(){
 }
 )GLSL";
 
+// 1.6.4 wide bloom chain (same text as shaders/fragment/bloom_down.glsl / bloom_up.glsl)
+static const char* kFSBloomDown = R"GLSL(
+// 1.6.4 [Bloom] wide bloom chain, down step: 13-tap filter (Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare",
+// SIGGRAPH 2014 - published technique, own code). uRes.zw = source texel size, uP.x = 1 on the first step: Karis average against fireflies.
+uniform sampler2D uTex; uniform vec4 uRes; uniform vec4 uP;
+vec3 T(vec2 o){ return texture2D(uTex, vUV + o * uRes.zw).rgb; }
+float KW(vec3 c){ return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
+void main(){
+  vec3 a = T(vec2(-2.0, 2.0)), b = T(vec2(0.0, 2.0)), c = T(vec2(2.0, 2.0));
+  vec3 d = T(vec2(-2.0, 0.0)), e = T(vec2(0.0, 0.0)), f = T(vec2(2.0, 0.0));
+  vec3 g = T(vec2(-2.0, -2.0)), h = T(vec2(0.0, -2.0)), i = T(vec2(2.0, -2.0));
+  vec3 j = T(vec2(-1.0, 1.0)), k = T(vec2(1.0, 1.0)), l = T(vec2(-1.0, -1.0)), m = T(vec2(1.0, -1.0));
+  vec3 q0 = (j + k + l + m) * 0.25, q1 = (a + b + d + e) * 0.25, q2 = (b + c + e + f) * 0.25, q3 = (d + e + g + h) * 0.25, q4 = (e + f + h + i) * 0.25;
+  vec3 o;
+  if (uP.x > 0.5) {
+    float w0 = KW(q0) * 0.5, w1 = KW(q1) * 0.125, w2 = KW(q2) * 0.125, w3 = KW(q3) * 0.125, w4 = KW(q4) * 0.125;
+    o = (q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * w4) / (w0 + w1 + w2 + w3 + w4);
+  } else o = q0 * 0.5 + (q1 + q2 + q3 + q4) * 0.125;
+  gl_FragColor = vec4(o, 1.0);
+}
+)GLSL";
+static const char* kFSBloomUp = R"GLSL(
+// 1.6.4 [Bloom] wide bloom chain, up step: 3x3 tent filter of the next smaller level, blended into this level by the
+// blend unit (constant alpha = Scatter). uRes.zw = source texel size, uP.x = filter radius in source texels.
+uniform sampler2D uTex; uniform vec4 uRes; uniform vec4 uP;
+vec3 T(vec2 o){ return texture2D(uTex, vUV + o * uRes.zw * uP.x).rgb; }
+void main(){
+  vec3 c = T(vec2(0.0)) * 4.0;
+  c += (T(vec2(-1.0, 0.0)) + T(vec2(1.0, 0.0)) + T(vec2(0.0, -1.0)) + T(vec2(0.0, 1.0))) * 2.0;
+  c += T(vec2(-1.0, -1.0)) + T(vec2(1.0, -1.0)) + T(vec2(-1.0, 1.0)) + T(vec2(1.0, 1.0));
+  gl_FragColor = vec4(c * 0.0625, 1.0);
+}
+)GLSL";
+
 // plain 4x downsample (source for the tilt-shift blur)
 static const char* kFSDown = R"GLSL(
 uniform sampler2D uTex; uniform vec4 uRes;
@@ -116,7 +150,7 @@ void main(){
 
 // ---- final composite: compiled per feature mask (see FX_* defines prepended by the host) ----
 static const char* kFSFinal = R"GLSL(
-uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uDof; uniform sampler2D uLum; uniform sampler2D uLut;
+uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uBloomW; uniform sampler2D uDof; uniform sampler2D uLum; uniform sampler2D uLut;
 uniform vec4 uRes;
 uniform HP vec4 uA;   // time, ev, hdrK, (unused)
 uniform vec4 uB;      // contrast, saturation, vibrance, gamma
@@ -127,6 +161,7 @@ uniform vec4 uF;      // cas, tilt, underwater, lut
 uniform vec4 uG;      // celAmt, celLevels, outline, outlineThr
 uniform vec4 uH;      // vhs, tiltFocus, tiltWidth, (unused)
 uniform vec4 uSun;    // x, y, visibility, decay
+uniform vec4 uSR;     // 1.6.4 sun rays: samples, density, weight
 uniform vec4 uK;      // autoBias, autoRange, tonemapNorm, frame
 uniform vec4 uGS;     // grade shadow tint
 uniform vec4 uGH;     // grade highlight tint, w = fxaa strength
@@ -250,11 +285,13 @@ vec3 applyLut(vec3 c){
 
 #ifdef FX_RAYS
 vec3 sunShafts(vec2 uv){
-  vec2 stepv = (uSun.xy - uv) * (0.9/12.0);
+  // 1.6.4: Samples / Density / Weight settings (radial light scattering as in GPU Gems 3 ch. 13, own code). Defaults = the 1.6.3 look.
+  float n = clamp(uSR.x, 4.0, 32.0);
+  vec2 stepv = (uSun.xy - uv) * (uSR.y / n);
   vec2 p = uv; float w = 1.0; vec3 acc = vec3(0.0);
-  for (int i = 0; i < 12; i++) { p += stepv; acc += texture2D(uBloom, p).rgb * w; w *= uSun.w; }
+  for (int i = 0; i < 32; i++) { if (float(i) >= n) break; p += stepv; acc += texture2D(uBloom, p).rgb * w; w *= uSun.w; }
   float fall = clamp(1.4 - length(uSun.xy - uv), 0.0, 1.0);
-  return acc * (1.0/12.0) * uSun.z * fall;
+  return acc * (uSR.z / n) * uSun.z * fall;
 }
 #endif
 
@@ -391,7 +428,7 @@ void main(){
 #endif
   lin *= exp2(ev);
 #ifdef FX_BLOOM
-  lin += toLin(texture2D(uBloom, uv).rgb) * (uD.x * 1.6);
+  lin += texture2D(uBloomW, uv).rgb * (uD.x * uD.w);   // 1.6.4: wide multi-level bloom, uD.w = level gain
 #endif
 #ifdef FX_RAYS
   lin += toLin(sunShafts(uv)) * (uD.y * 2.2);

@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.3"
+#define PS_VERSION     "1.6.4"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #define PS_BUTTON_HIDDEN_BELOW 0.06f            // 64-bit: anything below = 0 = invisible (an old 0.05 from the 32-bit range included)
@@ -46,9 +46,13 @@ struct PSSettings
     bool  bloom        = true;
     DN    bloomIntensity { 0.35f, 0.50f };
     float bloomThreshold = 0.62f, bloomRadius = 1.0f;
+    int   bloomLevels = 5;            // 1.6.4 wide bloom chain depth (2..6), fewer = smaller glow, cheaper
+    float bloomSoftness = 0.45f;      // 1.6.4 bright-pass soft knee (0 = hard threshold)
     // ---- [SunRays] / [LensFlare] ----
     bool  sunRays      = false;
     float sunRaysIntensity = 0.45f, sunRaysDecay = 0.93f;
+    int   sunRaysSamples = 12;        // 1.6.4 [SunRays] Samples (4..32)
+    float sunRaysDensity = 0.90f, sunRaysWeight = 1.0f;   // 1.6.4 ray length (fraction of the way to the sun), ray brightness
     bool  lensFlare    = false;
     float lensFlareIntensity = 0.35f;
     // ---- [AntiAliasing] / [Sharpen] ----

@@ -26,7 +26,7 @@ bad += not check('caster_v', expand('vertex/shadow_caster.glsl', set()), 'vert')
 bad += not check('caster_f', expand('fragment/shadow_caster.glsl', set()), 'frag')
 for f in ['def_ao', 'def_bilateral', 'def_volume', 'def_composite', 'def_focus', 'def_coc', 'def_taa', 'def_fsr', 'shadow_blur', 'shadow_mask']:
     bad += not check(f, expand('fragment/%s.glsl' % f, set()), 'frag')
-for f in ['fxaa_pass', 'bloom_bright', 'downsample', 'blur_gauss', 'autoexposure', 'custom']:
+for f in ['fxaa_pass', 'bloom_bright', 'bloom_down', 'bloom_up', 'downsample', 'blur_gauss', 'autoexposure', 'custom']:
     bad += not check(f, expand('fragment/%s.glsl' % f, set()), 'frag')
 FX = ['FX_AA','FX_CA','FX_CAS','FX_DOF','FX_OUTLINE','FX_CEL','FX_AUTOEXP','FX_BLOOM','FX_RAYS','FX_FLARE','FX_GLOW','FX_GOLDEN','FX_LUT','FX_UNDER','FX_VHS','FX_VIGNETTE','FX_GRAIN','FX_DITHER','FX_GRADE','FX_GAMMA','FX_ENHANCE']
 final = expand('fragment/final.glsl', set())
@@ -43,6 +43,8 @@ def cstr(name):
     return src[a:src.index(')GLSL"', a)]
 head32, fxaa32, final32 = cstr('kFSHead'), cstr('kFXAAFunc'), cstr('kFSFinal').replace('FXAA_FUNC', cstr('kFXAAFunc'), 1)
 FX32 = [x for x in FX if x not in ('FX_GLOW', 'FX_GOLDEN')]
+for nm in ('kFSBright', 'kFSBloomDown', 'kFSBloomUp'):   # 1.6.4: the 32-bit bloom passes
+    bad += not check(nm, head32 + cstr(nm), 'frag')
 for c in [[], FX32] + [[f] for f in FX32] + [random.sample(FX32, random.randint(2, len(FX32))) for _ in range(20)]:
     for tm in range(6):
         d = ''.join('#define %s 1\n' % x for x in c) + '#define TM_MODE %d\n' % tm

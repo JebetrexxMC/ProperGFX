@@ -3,7 +3,7 @@
 // FX_AA FX_CA FX_CAS FX_DOF FX_OUTLINE FX_CEL FX_AUTOEXP FX_BLOOM FX_RAYS FX_FLARE FX_GLOW FX_GOLDEN FX_LUT FX_UNDER FX_VHS FX_VIGNETTE FX_GRAIN FX_DITHER FX_GRADE FX_GAMMA FX_ENHANCE
 #pragma include "common.glsl"
 
-uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uLum;
+uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uBloomW; uniform sampler2D uLum;
 uniform vec4 uRes;
 uniform HP vec4 uA;   // time, ev, hdrK, (unused)
 uniform vec4 uB;      // contrast, saturation, vibrance, gamma
@@ -148,7 +148,7 @@ void main(){
 #endif
   lin *= exp2(ev);
 #ifdef FX_BLOOM
-  lin += toLin(texture2D(uBloom, uv).rgb) * (uD.x * 1.6);
+  lin += texture2D(uBloomW, uv).rgb * (uD.x * uD.w);   // 1.6.4: wide multi-level bloom, uD.w = level gain
 #endif
 #ifdef FX_RAYS
   lin += toLin(sunShafts(uv)) * (uD.y * 2.2);

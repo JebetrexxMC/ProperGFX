@@ -160,7 +160,13 @@ void BufTouch(GLuint id)
 }
 
 double NowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
-void Note(const char* t) { snprintf(G.stats.note, sizeof(G.stats.note), "%s", t); }
+void Note(const char* t)
+{
+    snprintf(G.stats.note, sizeof(G.stats.note), "%s", t);
+    // 1.6.4: every change of the shadow state goes to tyfmcgfx_log.txt too (max 40 per launch), so a log shows WHY shadows are missing
+    static char s_last[96] = ""; static int s_n = 0;
+    if (s_n < 40 && strcmp(s_last, t) != 0) { snprintf(s_last, sizeof(s_last), "%s", t); ++s_n; PS_FileLog("shadows: %s", t); }
+}
 
 bool Compile(GLuint& out, GLenum type, const char* src)
 {
@@ -340,6 +346,10 @@ bool UpdateSun()
         const bool lightOk = G.haveDir && Dot3(G.dir, G.dir) > 0.25f;
         const int want = G.s.sunSource;                      // 0 auto, 1 time-cycle, 2 light uniform
         if ((want == 0 || want == 1) && hintOk)      { memcpy(L, G.hint, sizeof(L)); srcUsed = 1; }
+        // 1.6.4: Auto no longer jumps to the light uniform for a few frames when the time-cycle vector drops out - the two directions
+        //   differ, so every switch turned the light matrix and the shadows flickered / jumped. Hold the last time-cycle sun instead.
+        else if (want == 0 && G.stats.sunSource == 1 && G.haveSun && G.sunMiss < 90 && !(lightOk && G.dir[2] <= 0.02f)) {   // a light below the horizon still wins (sunset)
+                                                                                     memcpy(L, G.sun, sizeof(L)); srcUsed = 1; ++G.sunMiss; held = true; }
         else if ((want == 0 || want == 2) && lightOk) { memcpy(L, G.dir, sizeof(L)); srcUsed = 2; }
         else if (hintOk)                              { memcpy(L, G.hint, sizeof(L)); srcUsed = 1; }
         else if (lightOk)                             { memcpy(L, G.dir, sizeof(L)); srcUsed = 2; }
@@ -667,6 +677,10 @@ void DefRenderCascades()
     G.stats.bufWrites = G.bufWrites; G.stats.bufTracked = G.bufTracking; G.stats.tagsOn = !G.legacyCache;
     G.stats.replayed = drawn; G.stats.rejected += rej; G.stats.resolution = res; G.stats.cacheKept = fromCache;
     G.stats.cpuMs = (float)(NowMs() - t0);
+    if (G.logTick == 1 || G.logTick == 600 || G.logTick == 3600)
+        PS_FileLog("shadows: drawing - captured=%d replayed=%d cache=%d othertargets=%d rej(blend=%d nodepth=%d noibo=%d vfmt=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s fade=%.2f %.1fms",
+                   G.stats.captured, drawn, G.stats.cacheSize, G.stats.otherTargets, G.stats.rejBlend, G.stats.rejNoDepthWrite, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejNoShaderInfo, G.stats.rejMode,
+                   G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.fade, G.stats.cpuMs);
     if (G.logTick++ % 120 == 0)
         PS_Log("shadows (deferred): captured=%d rendered=%d (cascades %d^2, near %.0f m / far %.0f m) cache=%d kept=%d othertargets=%d tags=%s alphatest=%s buffers=%s(%u writes) "
                "rej: blend=%d nodepthwrite=%d noibo=%d vformat=%d noshader=%d mode=%d dist=%d stale=%d sun=(%.2f %.2f %.2f) %.1fms",

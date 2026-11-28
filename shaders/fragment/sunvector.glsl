@@ -2,15 +2,18 @@
 // uSun = (sun screen x, y, visibility, ray decay)    uSV = (glow intensity, glow size, golden hour, flare intensity)
 // uBloom = the 1/8-res bright-pass texture (only bright pixels: sky around the sun, lights)
 uniform vec4 uSun;
+uniform vec4 uSR;     // 1.6.4 sun rays: samples, density, weight
 uniform vec4 uSV;
 
 // god rays: march from the pixel toward the sun through the bright pass
 vec3 sunShafts(vec2 uv){
-  vec2 stepv = (uSun.xy - uv) * (0.9/12.0);
+  // 1.6.4: Samples / Density / Weight settings (radial light scattering as in GPU Gems 3 ch. 13, own code). Defaults = the 1.6.3 look.
+  float n = clamp(uSR.x, 4.0, 32.0);
+  vec2 stepv = (uSun.xy - uv) * (uSR.y / n);
   vec2 p = uv; float w = 1.0; vec3 acc = vec3(0.0);
-  for (int i = 0; i < 12; i++) { p += stepv; acc += texture2D(uBloom, p).rgb * w; w *= uSun.w; }
+  for (int i = 0; i < 32; i++) { if (float(i) >= n) break; p += stepv; acc += texture2D(uBloom, p).rgb * w; w *= uSun.w; }
   float fall = clamp(1.4 - length(uSun.xy - uv), 0.0, 1.0);
-  return acc * (1.0/12.0) * uSun.z * fall;
+  return acc * (uSR.z / n) * uSun.z * fall;
 }
 
 // sun colour from its height: white-yellow at noon, orange at sunset / sunrise

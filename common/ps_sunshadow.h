@@ -17,6 +17,7 @@ struct State {
     float** proxy[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };   // front x/y, side x/y, displacement x/y
     float*  direct[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };   // fallback: plain arrays (other builds)
     bool    ok = false;
+    int     mode = 0, foundProxy = 0, foundDirect = 0;               // 1.6.4: 1 = ValueProxy pointers, 2 = plain float[16] arrays (log)
     int     applied = 0, skipped = 0, bad = 0;
     float   lastFront[2] = { 0, 0 };
     float   written[6] = { 0, 0, 0, 0, 0, 0 }; float orig[6] = { 0, 0, 0, 0, 0, 0 }; bool haveWritten = false;
@@ -30,13 +31,16 @@ template <class GetSym> inline bool Init(GetSym get)
         "_ZN10CTimeCycle26ValueProxy_m_fShadowFrontX9m_PointerE", "_ZN10CTimeCycle26ValueProxy_m_fShadowFrontY9m_PointerE",
         "_ZN10CTimeCycle25ValueProxy_m_fShadowSideX9m_PointerE",  "_ZN10CTimeCycle25ValueProxy_m_fShadowSideY9m_PointerE",
         "_ZN10CTimeCycle33ValueProxy_m_fShadowDisplacementX9m_PointerE", "_ZN10CTimeCycle33ValueProxy_m_fShadowDisplacementY9m_PointerE" };
+    // 1.6.4 fix: these were mis-mangled in 1.6.2/1.6.3 (14/13/21 instead of 15/14/22 characters), so builds without the
+    //   ValueProxy symbols (the 32-bit game) always logged "shadow vector symbols not in this game build". Plain float[16] statics.
     static const char* const kDirect[6] = {
-        "_ZN10CTimeCycle14m_fShadowFrontXE", "_ZN10CTimeCycle14m_fShadowFrontYE", "_ZN10CTimeCycle13m_fShadowSideXE",
-        "_ZN10CTimeCycle13m_fShadowSideYE", "_ZN10CTimeCycle21m_fShadowDisplacementXE", "_ZN10CTimeCycle21m_fShadowDisplacementYE" };
+        "_ZN10CTimeCycle15m_fShadowFrontXE", "_ZN10CTimeCycle15m_fShadowFrontYE", "_ZN10CTimeCycle14m_fShadowSideXE",
+        "_ZN10CTimeCycle14m_fShadowSideYE", "_ZN10CTimeCycle22m_fShadowDisplacementXE", "_ZN10CTimeCycle22m_fShadowDisplacementYE" };
     State& s = S();
     int np = 0, nd = 0;
     for (int i = 0; i < 6; ++i) { s.proxy[i] = (float**)get(kProxy[i]); s.direct[i] = (float*)get(kDirect[i]); np += s.proxy[i] != nullptr; nd += s.direct[i] != nullptr; }
     s.ok = np == 6 || nd == 6;
+    s.mode = np == 6 ? 1 : (nd == 6 ? 2 : 0); s.foundProxy = np; s.foundDirect = nd;
     if (np != 6) for (int i = 0; i < 6; ++i) s.proxy[i] = nullptr;
     return s.ok;
 }

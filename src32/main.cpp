@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.3, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.4, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -41,7 +41,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.3, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.4, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -211,6 +211,16 @@ static void OnFrame()
         ++g_guardTotal;
         if (Shadow_Stats().replayed > 0) ++g_guardFrames;
         if (g_guardFrames >= 600 || g_guardTotal >= 2400) { remove(g_guardPath); g_guardActive = false; }
+    }
+    {   // 1.6.4: one status line in tyfmcgfx_log.txt after ~15 s of gameplay - says whether the shadow map is drawn AND received
+        static int s_statFrames = 0;
+        if (g_inGame && ++s_statFrames == 900)
+        {
+            const PSShadowStats& sh = Shadow_Stats(); const PSBuildStats& b = World_BuildStats();
+            PS_FileLog("status: shadows=%d guard=%s receivers=%d (self-test %d tested, %d ok, %d simplified, %d without shadow, %d original%s) map: ready=%d replayed=%d res=%d note='%s' sunshadows=%d (applied %d skipped %d)",
+                       (int)g_cfg.shadows, g_guardTripped ? "SAFE MODE" : "ok", World_ShadowReceiverCount(), b.tested, b.passed, b.simplified, b.noShadow, b.original, b.shadowDisabled ? ", receivers disabled" : "",
+                       (int)sh.ready, sh.replayed, sh.resolution, sh.note, (int)g_cfg.sunShadowsOn, pssun::S().applied, pssun::S().skipped);
+        }
     }
 }
 
@@ -588,7 +598,8 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         static void* s_hG; s_hG = hGame;
         const bool ok = pssun::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hG, n); });
         if (ok && g_pVectorToSun && g_pSunIndex && aml->GetSym(hGame, "_ZN10CTimeCycle6UpdateEv")) { HOOKSYM(CTimeCycle_Update, hGame, "_ZN10CTimeCycle6UpdateEv"); }
-        PS_FileLog("SunShadows: %s", ok ? "game shadow vectors found - they follow the sun" : "shadow vector symbols not in this game build - off");
+        PS_FileLog("SunShadows: %s (%s, proxy %d/6, arrays %d/6)", ok ? "game shadow vectors found - they follow the sun" : "shadow vector symbols not in this game build - off",
+                   pssun::S().mode == 1 ? "ValueProxy" : (pssun::S().mode == 2 ? "float[16] arrays" : "none"), pssun::S().foundProxy, pssun::S().foundDirect);
     }
     SET_TO(g_pCamera,      aml->GetSym(hGame, "TheCamera"));
     SET_TO(g_pFov,         aml->GetSym(hGame, "_ZN5CDraw7ms_fFOVE"));

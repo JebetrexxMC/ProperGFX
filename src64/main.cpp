@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.3, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.4, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -45,7 +45,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.3, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.4, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -875,7 +875,8 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         static void* s_hG; s_hG = hGame;
         const bool ok = pssun::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hG, n); });
         if (ok && g_pVectorToSun && g_pSunIndex && aml->GetSym(hGame, "_ZN10CTimeCycle6UpdateEv")) { HOOKSYM(CTimeCycle_Update, hGame, "_ZN10CTimeCycle6UpdateEv"); }
-        PS_FileLog("SunShadows: %s", ok ? "game shadow vectors found - they follow the sun" : "shadow vector symbols not in this game build - off");
+        PS_FileLog("SunShadows: %s (%s, proxy %d/6, arrays %d/6)", ok ? "game shadow vectors found - they follow the sun" : "shadow vector symbols not in this game build - off",
+                   pssun::S().mode == 1 ? "ValueProxy" : (pssun::S().mode == 2 ? "float[16] arrays" : "none"), pssun::S().foundProxy, pssun::S().foundDirect);
     }
     SET_TO(g_pCamera,      aml->GetSym(hGame, "TheCamera"));
     SET_TO(g_pFov,         aml->GetSym(hGame, "_ZN5CDraw7ms_fFOVE"));

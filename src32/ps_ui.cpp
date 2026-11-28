@@ -392,12 +392,17 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderDN("Intensity", &s.bloomIntensity, 0.f, 1.5f);
         SliderF("Threshold", &s.bloomThreshold, 0.2f, 1.f);
         SliderF("Radius", &s.bloomRadius, 0.3f, 3.f);
+        { int e = s.bloomLevels; if (ImGui::SliderInt("Levels##bloom", &e, 2, 6, "%d", ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp)) { s.bloomLevels = e; g_userEdited = true; g_dirty = true; } }   // 1.6.4: more = bigger, softer glow
+        SliderF("Softness", &s.bloomSoftness, 0.f, 1.f);
         FeatureEnd();
     }
     if (FeatureBegin("SunRays", &s.sunRays))
     {
         SliderF("Intensity", &s.sunRaysIntensity, 0.f, 1.5f);
         SliderF("Decay", &s.sunRaysDecay, 0.80f, 0.99f);
+        { int e = s.sunRaysSamples; if (ImGui::SliderInt("Samples##rays", &e, 4, 32, "%d", ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp)) { s.sunRaysSamples = e; g_userEdited = true; g_dirty = true; } }   // 1.6.4
+        SliderF("Density##rays", &s.sunRaysDensity, 0.3f, 1.f);
+        SliderF("Weight##rays", &s.sunRaysWeight, 0.f, 3.f);
         if (!st.sunTracked) Note("Sun position not available yet (camera not found).");
         FeatureEnd();
     }

@@ -37,8 +37,8 @@ static const Field kFields[] = {
     F("SimulateHDR", "ToneStrength", tmStrength) F("SimulateHDR", "WhitePoint", tmWhite) F("SimulateHDR", "ToneContrast", tmContrast) F("SimulateHDR", "ToneSaturation", tmSaturation)
     D("SimulateHDR", "Amount", hdrAmount) D("SimulateHDR", "Exposure", exposure)
     B("AutoExposure", "Enabled", autoExp) F("AutoExposure", "Bias", autoBias) F("AutoExposure", "Range", autoRange) F("AutoExposure", "Speed", autoSpeed)
-    B("Bloom", "Enabled", bloom) D("Bloom", "Intensity", bloomIntensity) F("Bloom", "Threshold", bloomThreshold) F("Bloom", "Radius", bloomRadius)
-    B("SunRays", "Enabled", sunRays) F("SunRays", "Intensity", sunRaysIntensity) F("SunRays", "Decay", sunRaysDecay)
+    B("Bloom", "Enabled", bloom) D("Bloom", "Intensity", bloomIntensity) F("Bloom", "Threshold", bloomThreshold) F("Bloom", "Radius", bloomRadius) I("Bloom", "Levels", bloomLevels) F("Bloom", "Softness", bloomSoftness)
+    B("SunRays", "Enabled", sunRays) F("SunRays", "Intensity", sunRaysIntensity) F("SunRays", "Decay", sunRaysDecay) I("SunRays", "Samples", sunRaysSamples) F("SunRays", "Density", sunRaysDensity) F("SunRays", "Weight", sunRaysWeight)
     B("LensFlare", "Enabled", lensFlare) F("LensFlare", "Intensity", lensFlareIntensity)
     B("AntiAliasing", "Enabled", fxaa) F("AntiAliasing", "Strength", fxaaStrength)
     B("Sharpen", "Enabled", cas) F("Sharpen", "Strength", casStrength)
@@ -107,8 +107,8 @@ static void Sanitize(PSSettings& s)
     clampDN(s.contrast, 0.5f, 1.6f); clampDN(s.saturation, 0.f, 2.f); clampDN(s.vignetteStrength, 0.f, 1.f);
     clampDN(s.fogDensity, 0.f, 3.f);
     s.autoRange = clampf(s.autoRange, 0.f, 3.f); s.autoSpeed = clampf(s.autoSpeed, 0.1f, 5.f);
-    s.gamma = clampf(s.gamma, 0.5f, 2.f); s.sunRaysDecay = clampf(s.sunRaysDecay, 0.80f, 0.99f);
-    s.bloomRadius = clampf(s.bloomRadius, 0.3f, 3.f); s.celLevels = clampf(s.celLevels, 2.f, 12.f);
+    s.gamma = clampf(s.gamma, 0.5f, 2.f); s.sunRaysDecay = clampf(s.sunRaysDecay, 0.80f, 0.99f); s.sunRaysSamples = s.sunRaysSamples < 4 ? 4 : (s.sunRaysSamples > 32 ? 32 : s.sunRaysSamples); s.sunRaysDensity = clampf(s.sunRaysDensity, 0.3f, 1.f); s.sunRaysWeight = clampf(s.sunRaysWeight, 0.f, 3.f);
+    s.bloomRadius = clampf(s.bloomRadius, 0.3f, 3.f); s.bloomLevels = s.bloomLevels < 2 ? 2 : (s.bloomLevels > 6 ? 6 : s.bloomLevels); s.bloomSoftness = clampf(s.bloomSoftness, 0.f, 1.f); s.celLevels = clampf(s.celLevels, 2.f, 12.f);
     s.celWorldLevels = clampf(s.celWorldLevels, 2.f, 12.f); s.fogSoftness = clampf(s.fogSoftness, -0.5f, 1.f);
     s.nearClip = clampf(s.nearClip, 0.05f, 2.f);
     s.shadowStrength = clampf(s.shadowStrength, 0.f, 1.f); s.shadowRes = s.shadowRes < 0 ? 0 : (s.shadowRes > 2 ? 2 : s.shadowRes);

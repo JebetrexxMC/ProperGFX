@@ -13,6 +13,7 @@
 #include <string>
 
 namespace {
+const float kWideBloomGain = 2.4f;   // 1.6.4: final-pass gain of the wide bloom (calibrated on the host test)
 
 struct Prog
 {
@@ -38,6 +39,7 @@ struct FXState
     std::vector<Variant> variants;
     uint32_t tick = 0;
     GLuint sceneTex = 0; int sceneW = 0, sceneH = 0; GLenum sceneFmt = GL_RGBA;
+    RT bw[6]; Prog pBDown, pBUp; int bwLevels = 0;
     RT aa, bloomA, bloomB, bloomC, dofA, dofB, dofC, lum[2], post;
     int lumIdx = 0; bool lumReset = true; float lumAccDt = 0.f; int lumCounter = 0;
     GLuint dummyTex = 0;
@@ -254,7 +256,8 @@ bool EnsureInit()
     if (G.failed) return false;
     bool ok = BuildFile(G.pBright, "fragment/bloom_bright.glsl", "bright") && BuildFile(G.pDown, "fragment/downsample.glsl", "down") &&
               BuildFile(G.pBlur, "fragment/blur_gauss.glsl", "blur") && BuildFile(G.pLum, "fragment/autoexposure.glsl", "lum") &&
-              BuildFile(G.pAA, "fragment/fxaa_pass.glsl", "fxaa");
+              BuildFile(G.pAA, "fragment/fxaa_pass.glsl", "fxaa") &&
+              BuildFile(G.pBDown, "fragment/bloom_down.glsl", "bloomdown") && BuildFile(G.pBUp, "fragment/bloom_up.glsl", "bloomup");
     if (!ok) { G.failed = true; return false; }
     if (G.dummyTex) { G.ready = true; snprintf(G.status, sizeof(G.status), "ready (%s) - shaders reloaded", glGetString(GL_RENDERER) ? (const char*)glGetString(GL_RENDERER) : "?"); return true; }
     unsigned char px[4] = { 0, 0, 0, 255 };
@@ -287,7 +290,7 @@ bool EnsureSize(int w, int h)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     G.sceneW = w; G.sceneH = h;
-    DestroyRT(G.aa, true); DestroyRT(G.bloomA, true); DestroyRT(G.bloomB, true); DestroyRT(G.bloomC, true);
+    DestroyRT(G.aa, true); DestroyRT(G.bloomA, true); DestroyRT(G.bloomB, true); DestroyRT(G.bloomC, true); for (RT& r : G.bw) DestroyRT(r, true);
     DestroyRT(G.dofA, true); DestroyRT(G.dofB, true); DestroyRT(G.dofC, true); DestroyRT(G.post, true);   // all lazily re-created
     G.lumReset = true;
     return true;
@@ -311,10 +314,10 @@ void FX_ContextLost()
 void FX_Shutdown()
 {
     if (!G.ready) return;
-    Prog* ps[] = { &G.pBright, &G.pDown, &G.pBlur, &G.pLum, &G.pAA, &G.pCustom };
+    Prog* ps[] = { &G.pBDown, &G.pBUp, &G.pBright, &G.pDown, &G.pBlur, &G.pLum, &G.pAA, &G.pCustom };
     for (Prog* p : ps) if (p->id) glDeleteProgram(p->id);
     for (auto& v : G.variants) if (v.p.id) glDeleteProgram(v.p.id);
-    RT* rts[] = { &G.aa, &G.bloomA, &G.bloomB, &G.bloomC, &G.dofA, &G.dofB, &G.dofC, &G.lum[0], &G.lum[1], &G.post };
+    RT* rts[] = { &G.aa, &G.bloomA, &G.bloomB, &G.bloomC, &G.dofA, &G.dofB, &G.dofC, &G.lum[0], &G.lum[1], &G.bw[0], &G.bw[1], &G.bw[2], &G.bw[3], &G.bw[4], &G.bw[5], &G.post };
     for (RT* r : rts) DestroyRT(*r, true);
     if (G.sceneTex) glDeleteTextures(1, &G.sceneTex);
     if (G.dummyTex) glDeleteTextures(1, &G.dummyTex);
@@ -338,14 +341,14 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
             if (G.emaDt > budget * 1.15f) { ++G.over; G.under = 0; }
             else if (G.emaDt < budget * 0.80f) { ++G.under; G.over = 0; }
             else { G.over = G.under = 0; }
-            if (G.over > 90 && G.level < 3) { ++G.level; G.over = 0; G.emaDt = budget; }
+            if (G.over > 90 && G.level < 3) { ++G.level; G.over = 0; static int s_lg = 0; if (s_lg++ < 12) PS_FileLog("adaptive quality: level %d (frame %.1f ms over the %.1f ms budget) - %s", G.level, G.emaDt * 1000.f, budget * 1000.f, G.level == 1 ? "sun rays + lens flare paused" : (G.level == 2 ? "sharpen paused, bloom uses 3 levels" : "auto exposure, FXAA, vignette paused")); G.emaDt = budget; }
             else if (G.under > 600 && G.level > 0) { --G.level; G.under = 0; }
         }
         else G.level = 0;
     }
     PSSettings s = in;                        // local copy: the governor never touches the user's settings
     if (G.level >= 1) { s.lensFlare = false; s.sunRays = false; }
-    if (G.level >= 2) { s.bloom = false; s.cas = false; }
+    if (G.level >= 2) { s.cas = false; }                    // 1.6.4: bloom stays on (it used to be switched off here silently), it only gets fewer levels
     if (G.level >= 3) { s.autoExp = false; s.fxaa = false; s.vignette = false; }
 
     const int w = fi.w, h = fi.h;
@@ -448,13 +451,48 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
         Use(G.pBright, 3);
         BindTex(0, src); Set1i(G.pBright, "uTex", 0);
         Set4(G.pBright, "uRes", (float)w, (float)h, 1.f / w, 1.f / h);
-        Set4(G.pBright, "uP", s.bloomThreshold, 0.25f, 0, 0);
+        Set4(G.pBright, "uP", s.bloomThreshold, s.bloomSoftness, 0, 0);   // 1.6.4: knee is the Softness setting (was fixed 0.25)
         DrawTri();
         Use(G.pBlur, 4); Set1i(G.pBlur, "uTex", 0);
         float r = s.bloomRadius * 1.5f;
         Target(G.bloomB); BindTex(0, G.bloomA.tex); Set4(G.pBlur, "uDir", r / ew, 0, 0, 0); DrawTri();
         Target(G.bloomC); BindTex(0, G.bloomB.tex); Set4(G.pBlur, "uDir", 0, r / eh, 0, 0); DrawTri();
         bloomTex = G.bloomC.tex;
+        // 1.6.4 wide bloom: 13-tap down chain from the 1/4 bright pass (1/8 .. 1/128 with 5 levels), then tent up steps blended back by Scatter.
+        //   The old bloom was this single 1/8 gaussian: a ~40 px glow that barely showed. Sun rays / lens flare keep using bloomC.
+        if (wantBloomFx)
+        {
+            int n = s.bloomLevels < 2 ? 2 : (s.bloomLevels > 6 ? 6 : s.bloomLevels);
+            if (G.level >= 2 && n > 3) n = 3;
+            int lw = qw, lh = qh, made = 0;
+            for (int i = 0; i < n; ++i) { lw = (lw + 1) / 2; lh = (lh + 1) / 2; if (lw < 2 || lh < 2) break; if (!MakeRT(G.bw[i], lw, lh, true)) { G.failed = true; return false; } ++made; }
+            n = made; G.bwLevels = n;
+            if (n > 0)
+            {
+                Use(G.pBDown, 4); Set1i(G.pBDown, "uTex", 0);
+                const RT* srcRT = &G.bloomA;
+                for (int i = 0; i < n; ++i)
+                {
+                    Target(G.bw[i]); BindTex(0, srcRT->tex);
+                    Set4(G.pBDown, "uRes", (float)srcRT->w, (float)srcRT->h, 1.f / srcRT->w, 1.f / srcRT->h);
+                    Set4(G.pBDown, "uP", i == 0 ? 1.f : 0.f, 0, 0, 0);
+                    DrawTri(); srcRT = &G.bw[i];
+                }
+                const float scatter = s.bloomRadius < 0.3f ? 0.5f : (s.bloomRadius > 3.f ? 0.92f : 0.42f + 0.17f * s.bloomRadius);   // Radius 1 -> 0.59
+                Use(G.pBUp, 4); Set1i(G.pBUp, "uTex", 0);
+                glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA); glBlendColor(0, 0, 0, scatter);
+                for (int i = n - 2; i >= -1; --i)
+                {
+                    const RT& from = G.bw[i + 1 < n ? i + 1 : n - 1];
+                    Target(i >= 0 ? G.bw[i] : G.bloomA); BindTex(0, from.tex);
+                    Set4(G.pBUp, "uRes", (float)from.w, (float)from.h, 1.f / from.w, 1.f / from.h);
+                    Set4(G.pBUp, "uP", 1.f, 0, 0, 0);
+                    DrawTri();
+                }
+                glDisable(GL_BLEND);
+                fetches += 0.3f;
+            }
+        }
         fetches += 1.f / 16.f * 4.f;                             // bright pass (1/16 of the pixels, 4 taps)
         if (wantBloomFx) fetches += 1.f;
         if (wantRays) fetches += 12.f;
@@ -489,11 +527,12 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     Use(P, 6);
     BindTex(0, src);
     BindTex(1, bloomTex);
+    BindTex(6, (wantBloomFx && G.bwLevels > 0) ? G.bloomA.tex : bloomTex);
     BindTex(2, dofTex);
     BindTex(3, wantAuto ? G.lum[G.lumIdx].tex : G.dummyTex);
     BindTex(4, LUT_Texture() ? LUT_Texture() : G.dummyTex);
     BindTex(5, (s.dofMode == 2 && fi.cocTex) ? fi.cocTex : G.dummyTex);
-    Set1i(P, "uScene", 0); Set1i(P, "uBloom", 1); Set1i(P, "uDof", 2); Set1i(P, "uLum", 3); Set1i(P, "uLut", 4); Set1i(P, "uCoc", 5);
+    Set1i(P, "uScene", 0); Set1i(P, "uBloom", 1); Set1i(P, "uBloomW", 6); Set1i(P, "uDof", 2); Set1i(P, "uLum", 3); Set1i(P, "uLut", 4); Set1i(P, "uCoc", 5);
 
     const float k = (tm == TM_OFF) ? 0.f : 1.8f * s.hdrAmount.v;
     const float norm = (tm == TM_OFF) ? 1.f : 1.f / fmaxf(TmCpu(tm, (1.f + k) * s.tmWhite), 0.05f);   // 1.6.2: WhitePoint = the input level that maps to white
@@ -502,7 +541,7 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     Set4(P, "uA", fi.time, s.exposure.v, k, 0.f);
     Set4(P, "uB", conEff, satEff, s.vibrance, s.gamma);
     Set4(P, "uC", s.temperature, s.tint, s.lift, s.gain);
-    Set4(P, "uD", wantBloomFx ? s.bloomIntensity.v : 0.f, wantRays ? s.sunRaysIntensity : 0.f, wantFlare ? s.lensFlareIntensity : 0.f, 0.f);
+    Set4(P, "uD", wantBloomFx ? s.bloomIntensity.v : 0.f, wantRays ? s.sunRaysIntensity : 0.f, wantFlare ? s.lensFlareIntensity : 0.f, (G.bwLevels > 0) ? kWideBloomGain : 1.6f);
     Set4(P, "uE", s.vignetteStrength.v, s.vignetteSize, s.grainStrength, s.chromaticStrength);
     Set4(P, "uF", s.casStrength, wantDof ? s.tiltStrength : 0.f, wantUnder ? fi.underwater * s.underwaterStrength : 0.f, s.lutAmount);
     Set4(P, "uG", s.celAmount, s.celLevels, s.outlineStrength, s.outlineThreshold);
@@ -516,7 +555,7 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     Set4(P, "uDofA", (float)s.dofMode, s.tiltFocus, s.tiltWidth, s.tiltStrength);
     Set4(P, "uDofB", s.dofBokeh, s.dofRadius, s.dofUnderwater, 0.f);
     Set4(P, "uSV", s.sunGlow, s.sunGlowSize, s.goldenHour, s.lensFlareIntensity);
-    Set4(P, "uSun", fi.sunX, fi.sunY, fi.sunVis, s.sunRaysDecay);
+    Set4(P, "uSun", fi.sunX, fi.sunY, fi.sunVis, s.sunRaysDecay); Set4(P, "uSR", (float)s.sunRaysSamples, s.sunRaysDensity, s.sunRaysWeight, 0.f);
     { const PSLutInfo& li = LUT_Info(); Set4(P, "uLutP", (float)(li.n > 1 ? li.n : 16), (float)(li.tilesPerRow > 0 ? li.tilesPerRow : 16), li.w > 0 ? 1.f / li.w : 1.f / 256.f, li.h > 0 ? 1.f / li.h : 1.f / 16.f); }
     Set4(P, "uK", s.autoBias, s.autoRange, norm, G.frame);
     Set4(P, "uGS", g.sh[0] * ga, g.sh[1] * ga, g.sh[2] * ga, 0.f);
