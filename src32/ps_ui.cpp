@@ -282,6 +282,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Length", &s.sunShadowLength, 0.5f, 2.5f);
         SliderF("Width", &s.sunShadowWidth, 0.5f, 2.f);
         Check("Long shadows at sunrise / sunset", &s.sunShadowLowLong);
+        if (s.sunShadowLowLong) { SliderF("Low sun: max length", &s.sunShadowLowMax, 1.f, 3.f); SliderF("Low sun: width", &s.sunShadowLowWidth, 0.5f, 1.2f); }
         Note("Turns the classic ped / car / object shadows toward the real sun position (CTimeCycle). Works on every GPU, also next to DynamicShadows.");
         FeatureEnd();
     }

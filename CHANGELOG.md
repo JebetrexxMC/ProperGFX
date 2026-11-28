@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.3 - SunShadows low-sun tuning, MudPuddles fixes
+* **SunShadows low-sun tuning (both builds)**: the stretch now follows the real sun angle (cot of the elevation, relative to about 35 degrees) and eases into a softer, lower maximum (new LowSunMaxLength, default 2.0, was a hard 2.4). Long shadows get a little narrower (new LowSunWidth, default 0.85), so they read as long instead of as big blobs. The offset from the caster grows at most 1.25x, so long shadows stay at the feet and wheels. Between 7 and 2 degrees of sun height the shadow turns and fades smoothly back to the game's own shadow, instead of jumping at sunset. Both new settings are in the mod menu under SunShadows.
+* **MudPuddles fixes (64-bit)**, found by rendering the deferred composite with mud off and on in the host test (software GPU, mock street scene, rain 0 / 0.8 / 1.0):
+  * Wall drips also landed on curved surfaces (tree trunks, and in the game peds and cars). They now only run down flat walls.
+  * Splash rings and drip streaks were thinner than a pixel at mid distance and would shimmer. They now fade out before they get that thin, and rings are no longer cut at their cell edge.
+  * The muddy water barely read as brown because the sky reflection washed it out. The mud tint is stronger and mud dulls the mirror more. Mud never makes a dark road brighter.
+* Tests: `host_deferred_test` has a MudPuddles section (no NaN / blown-out pixels, no frame flicker, no extra aliasing). `host_sunshadow_test` covers the low-sun curve, the cap, the displacement limit and the horizon blend.
+
+Not touched: the loading screens, the neon join and < Spawn >.
+
 ## 1.6.2 - HUD fix, mud puddles, sun shadows, tone mapping
 * **HUD / UI no longer graded (both builds)**: the post effects (grading, bloom, contrast and so on) could land on the HUD, radar, menus and text. 32-bit: the effects ran at buffer swap, after the HUD was drawn. They now run inside the frame from a render-queue command placed after `CPostEffects::MobileRender` and before the 2D pass (new `src32/ps_rq.cpp`, with a swap-time fallback if the queue layout is not recognised). 64-bit: the in-frame scene events were only sent while dynamic shadows or deferred lighting were on, so presets with shadows off (e.g. Low) fell back to swap time. They are now sent whenever the post effects are on.
 * **Shadow flicker fix (both builds)**: the smoothed sun direction turned the shadow light matrix a little every frame, which defeated the texel snapping and made the edges shimmer. The light now turns in small steps (about 0.4 degrees). A frame without a sun vector no longer switches the shadows off: the last sun is held for up to 90 frames.

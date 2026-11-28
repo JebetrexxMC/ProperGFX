@@ -33,7 +33,7 @@ static const Field kFields[] = {
     E("General", "Quality", quality, PS_QualityNames, 4) E("General", "Look", look, PS_LookNames, 8)
     B("General", "AdaptiveQuality", adaptive) I("General", "TargetFPS", targetFps) E("General", "TimeOfDay", timeOfDay, PS_TimeNames, 3)
     B("SimulateHDR", "Enabled", hdr) E("SimulateHDR", "Tonemapper", tonemap, PS_TonemapNames, 6)
-    B("SunShadows", "Enabled", sunShadowsOn) F("SunShadows", "Length", sunShadowLength) F("SunShadows", "Width", sunShadowWidth) B("SunShadows", "LongAtLowSun", sunShadowLowLong)
+    B("SunShadows", "Enabled", sunShadowsOn) F("SunShadows", "Length", sunShadowLength) F("SunShadows", "Width", sunShadowWidth) B("SunShadows", "LongAtLowSun", sunShadowLowLong) F("SunShadows", "LowSunMaxLength", sunShadowLowMax) F("SunShadows", "LowSunWidth", sunShadowLowWidth)
     F("SimulateHDR", "ToneStrength", tmStrength) F("SimulateHDR", "WhitePoint", tmWhite) F("SimulateHDR", "ToneContrast", tmContrast) F("SimulateHDR", "ToneSaturation", tmSaturation)
     D("SimulateHDR", "Amount", hdrAmount) D("SimulateHDR", "Exposure", exposure)
     B("AutoExposure", "Enabled", autoExp) F("AutoExposure", "Bias", autoBias) F("AutoExposure", "Range", autoRange) F("AutoExposure", "Speed", autoSpeed)
@@ -94,6 +94,7 @@ static void Sanitize(PSSettings& s)
     s.detailStrength = clampf(s.detailStrength, 0.f, 1.5f); s.detailRelief = clampf(s.detailRelief, 0.f, 1.5f);
     s.enhanceClarity = clampf(s.enhanceClarity, 0.f, 1.5f); s.enhanceDenoise = clampf(s.enhanceDenoise, 0.f, 1.f); s.enhanceRadius = clampf(s.enhanceRadius, 1.f, 5.f);
     s.sunShadowLength = clampf(s.sunShadowLength, 0.5f, 2.5f); s.sunShadowWidth = clampf(s.sunShadowWidth, 0.5f, 2.f);
+    s.sunShadowLowMax = clampf(s.sunShadowLowMax, 1.f, 3.f); s.sunShadowLowWidth = clampf(s.sunShadowLowWidth, 0.5f, 1.2f);
     s.tmStrength = clampf(s.tmStrength, 0.f, 1.f); s.tmWhite = clampf(s.tmWhite, 0.5f, 8.f); s.tmContrast = clampf(s.tmContrast, 0.6f, 1.6f); s.tmSaturation = clampf(s.tmSaturation, 0.f, 2.f);
     for (int i = 0; i < 3; ++i) { s.cbS[i] = clampf(s.cbS[i], -1.f, 1.f); s.cbM[i] = clampf(s.cbM[i], -1.f, 1.f); s.cbH[i] = clampf(s.cbH[i], -1.f, 1.f); }
     s.techStrength = clampf(s.techStrength, 0.f, 1.f); s.techColor = clampf(s.techColor, 0.f, 1.f); s.techBright = clampf(s.techBright, 0.5f, 1.5f); s.techSat = clampf(s.techSat, 0.f, 1.5f);

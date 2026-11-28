@@ -377,10 +377,10 @@ vec2 Ripples(vec2 p, float t){
 float Splash(vec2 p, float t){
   vec2 q = p * 5.0; vec2 i = floor(q), f = fract(q) - 0.5;
   float h = Hash12(i + 19.7);
-  vec2 o = (vec2(Hash12(i + 2.3), Hash12(i + 8.9)) - 0.5) * 0.6;
+  vec2 o = (vec2(Hash12(i + 2.3), Hash12(i + 8.9)) - 0.5) * 0.5;      // 1.6.3: ring + offset stay inside the cell (no cut rings)
   float ph = fract(t * (1.6 + h * 1.3) + h * 7.0);
   float r = length(f - o);
-  return smoothstep(0.05, 0.0, abs(r - ph * 0.16)) * (1.0 - ph) * (1.0 - ph) * step(0.45, h);
+  return smoothstep(0.07, 0.0, abs(r - ph * 0.16)) * (1.0 - ph) * (1.0 - ph) * step(0.45, h);
 }
 // water running down walls / dripping from roof edges: thin animated streaks on vertical surfaces
 float Drips(vec3 W, vec3 N, float t){
@@ -520,6 +520,8 @@ void main(){
     // 1.6.2 [MudPuddles]: puddles grow with the wetness and shrink as the roads dry (CWeather::WetRoads), every patch has its own size,
     //   some are clear water, some muddy brown with a dark soaked rim. Roads, sidewalks and roofs all face up, so all of them get puddles.
     float puddle = 0.0, mudK = 0.0;
+    // 1.6.3: world size of one pixel here - thin splash rings / drip streaks fade out before they get thinner than a pixel (no shimmer)
+    highp float fp = min(length(PosAt(vUV + vec2(uRes.z, 0.0)) - C), 1.0);
     if (wet > 0.01) {
       float pv = (Fbm(W.xy * 0.035 + 17.3) - 0.5) * uMud.y * 0.5;            // big-scale variety: wide puddle fields next to dry patches
       float pth = mix(0.66, 0.44, clamp(uW.x, 0.0, 1.0)) - pv;
@@ -528,8 +530,9 @@ void main(){
       mudK = uMud.x * smoothstep(0.3, 0.7, Fbm(W.xy * 0.05 + 5.1));     // where the water is muddy
       float rim = smoothstep(pth - 0.08, pth, pn) * (1.0 - smoothstep(pth, pth + 0.1, pn)) * wet;
       vec3 mudC = vec3(0.32, 0.24, 0.15) * (0.35 + Luma(col) * 0.9);
+      mudC *= min(1.0, Luma(col) / max(Luma(mudC), 1e-4));                    // 1.6.3: mud never makes a dark road brighter
       col = mix(col, col * vec3(0.72, 0.62, 0.5), rim * (0.35 + mudK * 0.4));  // soaked dark rim around every puddle
-      col = mix(col, mudC, puddle * mudK * 0.55);                              // murky brown water
+      col = mix(col, mudC, puddle * mudK * 0.7);                               // murky brown water (1.6.3: reads brown, was 0.55)
     }
     vec3 Nr = N;
     if (wet > 0.01 && uW.z > 0.0 && dist < 60.0) {
@@ -538,15 +541,18 @@ void main(){
     }
     col *= 1.0 - wet * 0.25 - puddle * 0.2;
     if (uMud.z > 0.0 && wet > 0.01 && uOn.w > 0.01 && dist < 40.0)          // drops hitting the surface
-      col += (Ambient(vec3(0.0, 0.0, 1.0)) * 0.6 + 0.08) * Splash(W.xy, uCam.w) * uMud.z * uOn.w * up * smoothstep(40.0, 15.0, dist) * 0.7;
+      col += (Ambient(vec3(0.0, 0.0, 1.0)) * 0.6 + 0.08) * Splash(W.xy, uCam.w) * uMud.z * uOn.w * up * smoothstep(40.0, 15.0, dist) * (1.0 - smoothstep(0.012, 0.03, fp)) * 0.7;
     if (uMud.w > 0.0 && uW.x > 0.01 && dist < 50.0 && abs(N.z) < 0.35) {     // water running down walls
-      float dr = Drips(W, N, uCam.w) * uMud.w * uW.x * smoothstep(50.0, 20.0, dist);
+      float dr = Drips(W, N, uCam.w) * uMud.w * uW.x * smoothstep(50.0, 20.0, dist) * (1.0 - smoothstep(0.015, 0.04, fp));
+      // 1.6.3: only flat walls - peds, cars, trunks and poles are curved, so their normal changes within a few pixels
+      if (dr > 0.0) { vec3 Nx = NormalAt(vUV + vec2(uRes.z * 3.0, 0.0), C), Ny = NormalAt(vUV + vec2(0.0, uRes.w * 3.0), C);
+        dr *= smoothstep(0.985, 0.998, min(dot(N, Nx), dot(N, Ny))); }
       col = col * (1.0 - dr * 0.25) + Ambient(N) * dr * 0.12;
     }
     // --- screen-space reflections
     float cosV = clamp(dot(-V, Nr), 0.0, 1.0);
     float fres = 0.04 + 0.96 * pow(1.0 - cosV, 5.0);
-    float refl = max(uA.w * smoothstep(0.93, 0.99, N.z) * 0.35, wet * 0.35 + puddle * 0.65 * (1.0 - mudK * 0.45)) * uA.z;   // mud: duller mirror
+    float refl = max(uA.w * smoothstep(0.93, 0.99, N.z) * 0.35, wet * 0.35 + puddle * 0.65 * (1.0 - mudK * 0.65)) * uA.z;   // mud: duller mirror (1.6.3: 0.65, the sky no longer washes the brown out)
     refl *= mix(fres, 1.0, puddle * 0.5) * 2.2;
     if (refl > 0.01 && dist < 160.0) {
       vec3 R = reflect(V, Nr);

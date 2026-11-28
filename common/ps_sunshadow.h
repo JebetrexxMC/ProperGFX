@@ -19,7 +19,8 @@ struct State {
     bool    ok = false;
     int     applied = 0, skipped = 0, bad = 0;
     float   lastFront[2] = { 0, 0 };
-    float   written[6] = { 0, 0, 0, 0, 0, 0 }; float base[3] = { 1, 1, 0 }; bool haveWritten = false;
+    float   written[6] = { 0, 0, 0, 0, 0, 0 }; float orig[6] = { 0, 0, 0, 0, 0, 0 }; bool haveWritten = false;
+    float   lastK = 1.f, lastFade = 1.f;
 };
 inline State& S() { static State s; return s; }
 
@@ -48,40 +49,66 @@ inline float* Slot(int k, int idx)
 }
 
 // vecToSun = CTimeCycle::m_VectorToSun (CVector[16]), idx = m_CurrentStoredValue. length / width: 1 = the game's own size.
-inline void Apply(const float* vecToSun, const int* pIdx, float length, float width, bool lowSunLong)
+// 1.6.3 low-sun tuning:
+//  * the stretch is the real cot(elevation) relative to ~35 degrees, with a soft knee up to lowMax (default 2.0, was a hard 2.4 cap)
+//  * width eases to lowWidth (default 0.85) of its size when the stretch is at its maximum, so long shadows read as long, not as big blobs
+//  * the displacement (offset from the caster) grows at most 1.25x, so long shadows stay attached to the feet / wheels
+//  * between 7 and 2 degrees of elevation everything blends back to the game's own vectors: no jump when the sun sets
+inline float Smooth01(float x) { x = x < 0.f ? 0.f : (x > 1.f ? 1.f : x); return x * x * (3.f - 2.f * x); }
+// blend two 2D vectors by angle (shortest way) and length, so the shadow turns and shrinks smoothly instead of collapsing
+inline void BlendVec(const float* a, const float* b, float t, float* ox, float* oy)
+{
+    if (t >= 1.f) { *ox = b[0]; *oy = b[1]; return; }
+    if (t <= 0.f) { *ox = a[0]; *oy = a[1]; return; }
+    const float la = sqrtf(a[0] * a[0] + a[1] * a[1]), lb = sqrtf(b[0] * b[0] + b[1] * b[1]);
+    if (la < 1e-5f || lb < 1e-5f) { *ox = a[0] + (b[0] - a[0]) * t; *oy = a[1] + (b[1] - a[1]) * t; return; }
+    const float aa = atan2f(a[1], a[0]); float d = atan2f(b[1], b[0]) - aa;
+    while (d > 3.14159265f) d -= 6.2831853f;
+    while (d < -3.14159265f) d += 6.2831853f;
+    const float ang = aa + d * t, len = la + (lb - la) * t;
+    *ox = cosf(ang) * len; *oy = sinf(ang) * len;
+}
+
+inline void Apply(const float* vecToSun, const int* pIdx, float length, float width, bool lowSunLong, float lowMax = 2.f, float lowWidth = 0.85f)
 {
     State& s = S();
     if (!s.ok || !vecToSun || !pIdx) { ++s.skipped; return; }
     const int idx = *pIdx;
     if (idx < 0 || idx >= 16) { ++s.skipped; return; }
     const float* sun = vecToSun + idx * 3;
-    if (!isfinite(sun[0]) || !isfinite(sun[1]) || !isfinite(sun[2]) || sun[2] < 0.02f) { ++s.skipped; return; }   // night: the game's own (moon / lamps)
+    if (!isfinite(sun[0]) || !isfinite(sun[1]) || !isfinite(sun[2])) { ++s.skipped; return; }
     float hx = sun[0], hy = sun[1]; const float hl = sqrtf(hx * hx + hy * hy);
-    if (hl < 0.02f) { ++s.skipped; return; }                                        // sun straight overhead: no direction to follow
+    if (hl < 1e-4f) { ++s.skipped; return; }                                        // sun straight overhead: no direction to follow
+    const float elDeg = atan2f(sun[2], hl) * 57.29578f;                               // works for unnormalised vectors too
+    if (elDeg < 2.f) { ++s.skipped; s.haveWritten = false; return; }                 // night / below the horizon: the game's own (moon / lamps)
+    if (elDeg > 88.f) { ++s.skipped; return; }
     hx /= hl; hy /= hl;
     float* p[6];
     for (int k = 0; k < 6; ++k) { p[k] = Slot(k, idx); if (!p[k]) { ++s.skipped; return; } }
     float v[6];
     for (int k = 0; k < 6; ++k) { v[k] = *p[k]; if (!isfinite(v[k]) || fabsf(v[k]) > 50.f) { if (++s.bad > 30) s.ok = false; return; } }
-    // the game normally writes fresh values in every Update; if it did not (still our numbers), reuse the game's last own lengths,
+    // the game normally writes fresh values in every Update; if it did not (still our numbers), reuse the game's last own values,
     // otherwise the scaling would compound frame after frame
-    float fl, sl, dl;
-    if (s.haveWritten && memcmp(v, s.written, sizeof(v)) == 0) { fl = s.base[0]; sl = s.base[1]; dl = s.base[2]; }
-    else {
-        fl = sqrtf(v[0] * v[0] + v[1] * v[1]); sl = sqrtf(v[2] * v[2] + v[3] * v[3]); dl = sqrtf(v[4] * v[4] + v[5] * v[5]);
-        if (fl < 0.05f) fl = 1.f; if (sl < 0.05f) sl = 1.f;
-        s.base[0] = fl; s.base[1] = sl; s.base[2] = dl;
+    if (!(s.haveWritten && memcmp(v, s.written, sizeof(v)) == 0)) memcpy(s.orig, v, sizeof(v));
+    const float* o = s.orig;
+    float fl = sqrtf(o[0] * o[0] + o[1] * o[1]), sl = sqrtf(o[2] * o[2] + o[3] * o[3]); const float dl = sqrtf(o[4] * o[4] + o[5] * o[5]);
+    if (fl < 0.05f) fl = 1.f;
+    if (sl < 0.05f) sl = 1.f;
+    float k = 1.f, lowT = 0.f;
+    if (lowSunLong)
+    {
+        if (lowMax < 1.f) lowMax = 1.f;
+        const float r = 0.7002f / tanf(elDeg * 0.0174533f);                              // cot(el) / cot(35 deg)
+        if (r > 1.f) { k = lowMax > 1.001f ? 1.f + (lowMax - 1.f) * tanhf((r - 1.f) / (lowMax - 1.f)) : 1.f; lowT = lowMax > 1.001f ? (k - 1.f) / (lowMax - 1.f) : 0.f; }
+        else k = r < 0.75f ? 0.75f : r;                                               // high sun: a bit shorter, never a dot
     }
-    // low sun = long shadow (cot of the elevation, kept in a sane range); the game's own lengths stay the reference at ~35 degrees
-    float k = 1.f;
-    if (lowSunLong) { const float el = sun[2] < 0.12f ? 0.12f : (sun[2] > 1.f ? 1.f : sun[2]); k = 0.57f / el; k = k < 0.6f ? 0.6f : (k > 2.4f ? 2.4f : k); }
-    const float F = fl * length * k, W = sl * width, Dd = dl * k;
-    *p[0] = -hx * F;  *p[1] = -hy * F;           // shadow points away from the sun
-    *p[2] = -hy * W;  *p[3] =  hx * W;           // perpendicular
-    *p[4] = -hx * Dd; *p[5] = -hy * Dd;
+    const float fade = Smooth01((elDeg - 2.f) / 5.f);                                // 0 at 2 deg, 1 from 7 deg
+    const float F = fl * length * k, W = sl * width * (1.f + (lowWidth - 1.f) * lowT), Dd = dl * (k < 1.25f ? k : 1.25f);
+    const float ours[6] = { -hx * F, -hy * F, -hy * W, hx * W, -hx * Dd, -hy * Dd };   // away from the sun; side perpendicular
+    for (int j = 0; j < 6; j += 2) BlendVec(o + j, ours + j, fade, p[j], p[j + 1]);
     for (int j = 0; j < 6; ++j) s.written[j] = *p[j];
     s.haveWritten = true;
-    s.lastFront[0] = *p[0]; s.lastFront[1] = *p[1];
+    s.lastFront[0] = *p[0]; s.lastFront[1] = *p[1]; s.lastK = k; s.lastFade = fade;
     ++s.applied;
 }
 

@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.2, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.3, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -45,7 +45,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.2, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.3, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -483,7 +483,7 @@ DECL_HOOKv(CPostEffects_MobileRender)
 DECL_HOOKv(CTimeCycle_Update)
 {
     CTimeCycle_Update();
-    if (g_cfg.enabled && g_cfg.sunShadowsOn) pssun::Apply(g_pVectorToSun, g_pSunIndex, g_cfg.sunShadowLength, g_cfg.sunShadowWidth, g_cfg.sunShadowLowLong);
+    if (g_cfg.enabled && g_cfg.sunShadowsOn) pssun::Apply(g_pVectorToSun, g_pSunIndex, g_cfg.sunShadowLength, g_cfg.sunShadowWidth, g_cfg.sunShadowLowLong, g_cfg.sunShadowLowMax, g_cfg.sunShadowLowWidth);
 }
 
 DECL_HOOKv(RenderScene, bool b)

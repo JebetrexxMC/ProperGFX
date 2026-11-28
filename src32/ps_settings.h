@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.2"
+#define PS_VERSION     "1.6.3"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -103,6 +103,7 @@ struct PSSettings
     float enhanceDenoise = 0.25f;
     float enhanceRadius = 2.5f;
     bool  sunShadowsOn = true; float sunShadowLength = 1.f, sunShadowWidth = 1.f; bool sunShadowLowLong = true;   // 1.6.2 [SunShadows]
+    float sunShadowLowMax = 2.f, sunShadowLowWidth = 0.85f;   // 1.6.3: longest stretch at sunrise / sunset, width at that stretch
     float tmStrength = 1.f, tmWhite = 1.f, tmContrast = 1.f, tmSaturation = 1.f;   // 1.6.2 [SimulateHDR] tone-mapping controls
     // 1.6.2 prod80 ports (MIT): [ColorBalance] shadows / midtones / highlights RGB shift, [Technicolor] 3-strip film look
     bool  cbOn = false; float cbS[3] = { -0.10f, 0.0f, 0.12f }, cbM[3] = { 0.f, 0.f, 0.f }, cbH[3] = { 0.10f, 0.03f, -0.08f };

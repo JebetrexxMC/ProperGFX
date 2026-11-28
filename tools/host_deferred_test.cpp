@@ -441,6 +441,28 @@ int main()
           CHECK(p == (GLint)prog && fb == (GLint)sceneFbo && glGetError() == 0, "1.5.0: TAA / FSR on the scene target leave the game's GL state intact");
           CHECK(Deferred_Stats().taa && Deferred_Stats().fsr, "1.5.0: TAA and FSR ran"); }
         { FILE* f1 = fopen("/tmp/def15_on.rgba", "wb"); fwrite(def.data(), 1, def.size(), f1); fclose(f1); FILE* f2 = fopen("/tmp/def15_off.rgba", "wb"); fwrite(c4.data(), 1, c4.size(), f2); fclose(f2); }
+        { // 1.6.3 [MudPuddles] artifact check: mud off vs on (same frame), frame-to-frame flicker, aliasing, which surfaces change
+          auto dump = [&](const char* n, std::vector<unsigned char>& fr) { FILE* f = fopen(n, "wb"); if (f) { fwrite(fr.data(), 1, fr.size(), f); fclose(f); } };
+          auto lap = [&](std::vector<unsigned char>& fr) { double e = 0; for (int y = 1; y < H - 1; ++y) for (int x = 1; x < W - 1; ++x) { auto L = [&](int xx, int yy) { const unsigned char* q = &fr[((size_t)yy * W + xx) * 4]; return 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2]; };
+              e += fabs(4 * L(x, y) - L(x - 1, y) - L(x + 1, y) - L(x, y - 1) - L(x, y + 1)); } return e / ((double)(W - 2) * (H - 2)); };
+          auto mad = [&](std::vector<unsigned char>& a, std::vector<unsigned char>& b) { double d = 0; for (size_t i = 0; i < a.size(); i += 4) d += (fabs((double)a[i] - b[i]) + fabs((double)a[i + 1] - b[i + 1]) + fabs((double)a[i + 2] - b[i + 2])) / 3.0; return d / (a.size() / 4); };
+          std::vector<unsigned char> mOff, mOn, m2Off, m2On;
+          const bool keepTaa = ds.taaOn; ds.taaOn = ds.fsrOn = false;
+          const float mudR = getenv("MUDRAIN") ? (float)atof(getenv("MUDRAIN")) : 0.8f;
+          PSDeferredFrame mf = df; mf.rain = mudR; mf.wet = getenv("MUDWET") ? (float)atof(getenv("MUDWET")) : 0.8f; mf.headlights = false;
+          auto shot = [&](bool on, float t, std::vector<unsigned char>& out) { ds.mudOn = on; mf.time = t; for (int f = 0; f < 3; ++f) { Deferred_SetFrame(mf); frame(sun); } grab(out); };
+          shot(false, 100.f, mOff); shot(true, 100.f, mOn); shot(false, 100.f + 1.f / 30.f, m2Off); shot(true, 100.f + 1.f / 30.f, m2On);
+          dump("/tmp/mud_off.rgba", mOff); dump("/tmp/mud_on.rgba", mOn); dump("/tmp/mud_on2.rgba", m2On);
+          size_t nanLike = 0, hot = 0; for (size_t i = 0; i < mOn.size(); i += 4) { if (mOn[i] < 2 && mOn[i + 1] < 2 && mOn[i + 2] < 2 && !(mOff[i] < 2 && mOff[i + 1] < 2 && mOff[i + 2] < 2)) ++nanLike; if (mOn[i] > 253 && mOn[i + 1] > 253 && mOn[i + 2] > 253 && !(mOff[i] > 253 && mOff[i + 1] > 253 && mOff[i + 2] > 253)) ++hot; }
+          const double chg = mad(mOff, mOn), flOff = mad(mOff, m2Off), flOn = mad(mOn, m2On), lOff = lap(mOff), lOn = lap(mOn);
+          const float gL = at(mOn, pLit) - at(mOff, pLit), gS = at(mOn, pShadow) - at(mOff, pShadow), gW = at(mOn, pWall) - at(mOff, pWall);
+          printf("      mud: rain %.2f wet %.2f | mean change %.2f | new black %zu, new white %zu px | flicker 1/30 s: off %.2f on %.2f | edge energy off %.2f on %.2f\n", mf.rain, mf.wet, chg, nanLike, hot, flOff, flOn, lOff, lOn);
+          printf("      mud: luma change at open ground %+.1f, shaded ground %+.1f, wall %+.1f\n", gL, gS, gW);
+          CHECK(nanLike == 0 && hot < (size_t)(W * H) / 500, "1.6.3: MudPuddles makes no black (NaN) or blown-out pixels");
+          CHECK(chg > 0.3 && chg < 25.0, "1.6.3: MudPuddles visibly changes the wet ground without repainting the image");
+          CHECK(flOn < flOff + 3.0, "1.6.3: MudPuddles splashes / drips do not flicker the whole frame");
+          CHECK(lOn < lOff * 1.6 + 1.0, "1.6.3: MudPuddles adds no heavy aliasing (edge energy)");
+          ds.taaOn = ds.fsrOn = keepTaa; ds.mudOn = true; }
         g_defOn = false; ds.deferredOn = false; for (int f = 0; f < 2; ++f) frame(sun); grab(defOff);
         st.shadowCascades = 2;
         printf("      W=%d H=%d\n", W, H);
