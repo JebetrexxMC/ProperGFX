@@ -696,6 +696,7 @@ static bool EnsureCamDepth(int w, int h)
 
 GLuint Shadow_RenderCameraDepth(int w, int h)
 {
+    G.stats.depthDraws = 0;             // 1.6.5: no pass this frame = 0 (the DoF checks it before it blurs anything)
     if (!G.depthWanted || !G.capturing || G.draws.empty() || w < 16 || h < 16) return 0;
     const FboInfo* main = nullptr;
     for (const FboInfo& f : G.fbos) if (!main || f.n > main->n) main = &f;

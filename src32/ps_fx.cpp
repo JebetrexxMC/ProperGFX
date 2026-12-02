@@ -2,6 +2,8 @@
 #include "ps_shaders.h"
 #include "ps_log.h"
 #include "ps_lut.h"
+#include "ps_shadow.h"
+#include <chrono>
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 #include <math.h>
@@ -489,12 +491,24 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     BindTex(2, dofTex);
     BindTex(3, wantAuto ? G.lum[G.lumIdx].tex : G.dummyTex);
     BindTex(4, LUT_Texture() ? LUT_Texture() : G.dummyTex);
-    const bool realDof = wantDof && s.dofMode == 2 && fi.camDepth;
+    // 1.6.5: the real depth of field only runs once the camera depth pass really has the world in it (after a restart / rejoin the first
+    // frames are empty or half filled) and then fades in over ~1.5 s. Any gap (menu, loading, pause) resets the fade.
+    static float s_dofFade = 0.f; static auto s_dofLast = std::chrono::steady_clock::now(); static bool s_dofLogged = false;
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration<float>(now - s_dofLast).count() > 0.5f) s_dofFade = 0.f;
+        s_dofLast = now;
+    }
+    const bool depthOk = wantDof && s.dofMode == 2 && fi.camDepth && Shadow_Stats().depthDraws >= 40;
+    if (depthOk) s_dofFade = fminf(1.f, s_dofFade + fminf(fi.dt, 0.1f) / 1.5f); else s_dofFade = 0.f;
+    if (depthOk && s_dofFade >= 1.f && !s_dofLogged) { s_dofLogged = true; PS_FileLog("DoF: real depth active (depth pass %d draws, aperture %.2f radius %.2f strength %.2f)", Shadow_Stats().depthDraws, s.dofAperture, s.dofRadius, s.tiltStrength); }
+    if (!depthOk) s_dofLogged = false;
+    const bool realDof = depthOk;
     BindTex(5, realDof ? (GLuint)fi.camDepth : G.dummyTex);
     Set1i(P, "uScene", 0); Set1i(P, "uBloom", 1); Set1i(P, "uBloomW", 6); Set1i(P, "uDof", 2); Set1i(P, "uLum", 3); Set1i(P, "uLut", 4); Set1i(P, "uCamDepth", 5);
     // 1.6.1: mode 2 without a depth this frame (menu / cutscene without world draws) falls back to no blur instead of a fake band
     Set4(P, "uDofP", realDof ? 2.f : (s.dofMode == 2 ? 3.f : (float)s.dofMode), s.dofFocusDist, s.dofAperture, s.dofRadius);
-    Set4(P, "uDofQ", s.dofBokeh, s.tiltStrength, s.tiltWidth, 0.f);
+    Set4(P, "uDofQ", s.dofBokeh, s.tiltStrength, s.tiltWidth, s_dofFade);
 
     const float k = (tm == TM_OFF) ? 0.f : 1.8f * s.hdrAmount.v;
     const float norm = (tm == TM_OFF) ? 1.f : 1.f / fmaxf(TmCpu(tm, (1.f + k) * s.tmWhite), 0.05f);   // 1.6.2: WhitePoint = the input level that maps to white

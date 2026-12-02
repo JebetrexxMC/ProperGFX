@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.4, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.5, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -21,6 +21,9 @@
 #include "ps_log.h"
 #include "ps_sunshadow.h"
 #include "ps_lut.h"
+#include "ps_wind.h"
+#include "ps_clouds.h"
+#include "ps_runlog.h"
 #include "sautils/isautils.h"
 #include <dirent.h>
 #include <strings.h>
@@ -41,7 +44,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.4, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.5, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -80,6 +83,7 @@ static bool g_sunTracked = false;
 static char g_guardPath[640] = "";
 static bool g_guardActive = false, g_guardTripped = false;
 static int  g_guardFrames = 0, g_guardTotal = 0;
+static int  g_guardReplays = 0;          // 1.6.5: the guard only covers the first ~120 shadow replays
 
 static bool Readable(const void* p, size_t n)
 {
@@ -122,6 +126,51 @@ static float ComputeSun(float& su, float& sv)
     return horizon * onscreen;
 }
 
+
+// ---------------------------------------------------------------- 1.6.5 run log (tyfmcgfx_log.txt)
+static void LogGpuCaps() { PS_LogGpuCaps(); }
+static void LogConfig()
+{
+    const PSSettings& c = g_cfg;
+    PS_FileLog("config: Enabled=%d PostProcessing=%d WorldShaderPatches=%d Quality=%d Look=%d", (int)c.enabled, (int)c.postFx, (int)c.worldPatch, c.quality, c.look);
+    PS_FileLog("config: DynamicShadows Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f UpdateEvery=%d CrashGuard=%d | SunShadows=%d",
+               (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowEvery, (int)c.shadowGuard, (int)c.sunShadowsOn);
+    PS_FileLog("config: DepthOfField Enabled=%d Mode=%d Strength=%.2f Aperture=%.2f Radius=%.2f FocusDistance=%.1f", (int)c.tiltShift, c.dofMode, c.tiltStrength, c.dofAperture, c.dofRadius, c.dofFocusDist);
+    PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d FlagsAndCables=%d | Clouds Enabled=%d Opacity=%.2f Quality=%d Coverage=%.2f",
+               (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex, (int)c.skyCloudsOn, c.skyCloudOpacity, c.skyCloudQuality, c.skyCloudCoverage);
+}
+static void LogHooks(void* hGame)
+{
+    static const char* kSyms[] = { "_Z20OS_ScreenSwapBuffersv", "_ZN9ES2Shader5BuildEPKcS1_", "_ZN8RQShader11BuildSourceEjPPKcS2_", "_Z25RQ_Command_rqSelectShaderRPc",
+                                   "_Z24RQ_Command_rqDrawIndexedRPc", "_Z11RenderSceneb", "_ZN12CPostEffects12MobileRenderEv", "_ZN10CTimeCycle6UpdateEv", "TheCamera", "_ZN10CTimeCycle13m_VectorToSunE", nullptr };
+    for (int i = 0; kSyms[i]; ++i) PS_FileLog("hook/symbol: %-48s %p", kSyms[i], (void*)aml->GetSym(hGame, kSyms[i]));
+    PS_FileLog("render queue: %s (%s)", RQ32_Ready() ? "events ready" : "events not ready yet", RQ32_Stats().note);
+}
+// every ~5 s of gameplay: shadows, sun, DoF, wind, clouds (like Real Shadow Sun's periodic lines)
+static void PeriodicLog()
+{
+    static int frames = 0, n = 0;
+    if (!g_inGame) return;
+    if (++frames < (n == 0 ? 600 : 300)) return;
+    frames = 0; if (++n > 400 && !g_cfg.logVerbose) return;   // ~30 min of lines unless Verbose
+    const PSShadowStats& sh = Shadow_Stats(); const PSBuildStats& b = World_BuildStats();
+    PS_FileLog("shadows: on=%d guard=%s ready=%d captured=%d replayed=%d rejected=%d (blend %d, no depth write %d, no IBO %d, format %d, distance %d) res=%d fade=%.2f cpu=%.2fms receivers=%d (tested %d ok %d simplified %d none %d original %d) note='%s'",
+               (int)g_cfg.shadows, g_guardTripped ? "SAFE MODE" : (g_guardActive ? "armed" : "ok"), (int)sh.ready, sh.captured, sh.replayed, sh.rejected,
+               sh.rejBlend, sh.rejNoDepthWrite, sh.rejNoIndexBuffer, sh.rejVertexFormat, sh.rejDistance, sh.resolution, sh.fade, sh.cpuMs,
+               World_ShadowReceiverCount(), b.tested, b.passed, b.simplified, b.noShadow, b.original, sh.note);
+    const float el = sh.sunElevation, az = atan2f(sh.sunDir[1], sh.sunDir[0]) * 57.29578f;
+    PS_FileLog("sun: %02d:%02d dir=(%.3f %.3f %.3f) elevation=%.1f deg azimuth=%.1f deg source=%s timecyc Shdw=%d/%d x%.2f | SunShadows applied=%d skipped=%d",
+               g_pClockH ? *g_pClockH : 0, g_pClockM ? *g_pClockM : 0, sh.sunDir[0], sh.sunDir[1], sh.sunDir[2], asinf(fminf(fmaxf(el, -1.f), 1.f)) * 57.29578f, az,
+               sh.sunSource == 1 ? "timecycle" : (sh.sunSource == 2 ? "light uniform" : "none"), sh.timecycRaw, sh.timecycMax, sh.timecycMul, pssun::S().applied, pssun::S().skipped);
+    PS_FileLog("dof: enabled=%d mode=%d depth pass draws=%d (real depth needs >= 40) | fx: %s", (int)g_cfg.tiltShift, g_cfg.dofMode, sh.depthDraws, FX_Status());
+    pswind::Stats& w = pswind::S();
+    PS_FileLog("wind: hooked=%d wind=%.2f rain=%.2f amplitude=%.3f m dir=(%.2f %.2f) models tree=%d plant=%d flex=%d none=%d | draws/5s tree=%d plant=%d flex=%d | shaders patched=%d (rigid trunk %d) programs=%d failed=%d",
+               (int)w.hooked, w.wind, w.rain, w.amp, w.dirX, w.dirY, w.models[1], w.models[2], w.models[3], w.models[0], w.draws[1], w.draws[2], w.draws[3], w.patched, w.trunkVariants, w.programs, w.failed);
+    w.draws[0] = w.draws[1] = w.draws[2] = w.draws[3] = 0;
+    psclouds::Stats& c = psclouds::S();
+    PS_FileLog("clouds: hooked=%d posted=%u drawn=%u skipped=%u failed=%d | render queue posted=%u ran=%u", (int)c.hooked, c.posted, c.drawn, c.skipped, (int)c.failed, RQ32_Stats().posted, RQ32_Stats().ran);
+}
+
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
 static void OnFrame()
 {
@@ -129,10 +178,11 @@ static void OnFrame()
     if (ctx == EGL_NO_CONTEXT) return;
     if (ctx != g_ctx)
     {
-        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); }
+        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); pswind::ClearPrograms(); psclouds::ContextLost(); }
         g_ctx = ctx;
         PSGLState::InitCaps();
         g_initDone = false;
+        LogGpuCaps();
     }
     EGLDisplay dpy = eglGetCurrentDisplay(); EGLSurface surf = eglGetCurrentSurface(EGL_DRAW);
     EGLint w = 0, h = 0;
@@ -153,6 +203,15 @@ static void OnFrame()
         g_inGame = (!g_sceneHooked || g_noSceneFrames < 8) && !paused;
     }
 
+    {   // 1.6.5 [Wind] + [Clouds]: menu changes apply live
+        pswind::Cfg wc; wc.on = g_cfg.enabled && g_cfg.windOn; wc.intensity = g_cfg.windIntensity; wc.speed = g_cfg.windSpeed; wc.rainBoost = g_cfg.windRainBoost;
+        wc.trees = g_cfg.windTrees; wc.plants = g_cfg.windPlants; wc.flex = g_cfg.windFlex; wc.debug = g_cfg.windDebug || g_cfg.logVerbose;
+        pswind::SetCfg(wc);
+        const bool paused = (g_pUserPause && *g_pUserPause) || (g_pCodePause && *g_pCodePause);
+        pswind::Update(dt, paused || !g_inGame);
+        psclouds::Cfg cc; cc.on = g_cfg.enabled && g_cfg.skyCloudsOn; cc.opacity = g_cfg.skyCloudOpacity; cc.coverage = g_cfg.skyCloudCoverage; cc.speed = g_cfg.skyCloudSpeed; cc.quality = g_cfg.skyCloudQuality;
+        psclouds::SetCfg(cc);
+    }
     // time of day -> live Day/Night values
     float nf = (g_pClockH && g_pClockM && *g_pClockH < 24 && *g_pClockM < 60) ? PS_NightFactor(*g_pClockH, *g_pClockM) : 0.f;
     PS_UpdateLive(g_cfg, nf);
@@ -169,7 +228,7 @@ static void OnFrame()
     {   // menu button "Retry shadows": clear the crash guard (takes effect after a game restart, the receivers are compiled into shaders at load)
         g_cfg.shadowRetry = false;
         if (g_guardPath[0]) remove(g_guardPath);
-        g_guardTripped = false; g_guardActive = false; g_guardFrames = g_guardTotal = 0;
+        g_guardTripped = false; g_guardActive = false; g_guardFrames = g_guardTotal = g_guardReplays = 0;
         if (g_cfg.shadows && g_cfg.shadowGuard && g_guardPath[0])    // re-arm: if the retry itself crashes, the next launch is in safe mode again
         { FILE* gf = fopen(g_guardPath, "w"); if (gf) { fputs("retry in progress\n", gf); fclose(gf); g_guardActive = true; } }
         Shadow_SetGuardFailed(false);
@@ -203,15 +262,17 @@ static void OnFrame()
     World_BeginFrame(g_cfg, wet);       // after the replay: the new light matrix and the new map become active together
     World_OnShaderSelected();           // push the new uniforms into the shader the game keeps bound (it may not re-select it this frame)
 
-    // crash guard: the guard file exists from launch until shadows have run for 120 captured frames (or the game has rendered ~1 minute).
-    // v1.2 only counted frames with a successful replay (900 of them), so a quit before that - or a setup where nothing was replayed - left the file behind
-    // and silently switched shadows off for every later launch.
+    // crash guard (1.6.5): the guard file exists only while the FIRST ~120 shadow-map replays run (the moment a driver could crash on a
+    // replayed draw). 1.6.4 and older kept it for 600 replayed frames / 2400 frames - a normal quit inside that minute left it behind and
+    // the next launch silently had NO shadows ("my shadows never show up"). Now it is removed after 120 replays or 900 frames.
     if (g_guardActive)
     {
         ++g_guardTotal;
-        if (Shadow_Stats().replayed > 0) ++g_guardFrames;
-        if (g_guardFrames >= 600 || g_guardTotal >= 2400) { remove(g_guardPath); g_guardActive = false; }
+        if (Shadow_Stats().replayed > 0) ++g_guardReplays;
+        if (g_guardReplays >= 120 || g_guardTotal >= 900)
+        { remove(g_guardPath); g_guardActive = false; PS_FileLog("shadows: crash guard cleared (%d replays in %d frames survived)", g_guardReplays, g_guardTotal); }
     }
+    PeriodicLog();
     {   // 1.6.4: one status line in tyfmcgfx_log.txt after ~15 s of gameplay - says whether the shadow map is drawn AND received
         static int s_statFrames = 0;
         if (g_inGame && ++s_statFrames == 900)
@@ -258,27 +319,36 @@ DECL_HOOKi(OS_ScreenSwapBuffers)
 // The game compiles every shader in ES2Shader::Build (render thread, GL context current) and aborts the process when it fails. Patched pairs are test-built first.
 DECL_HOOKi(ES2Shader_Build, void* self, const char* pxl, const char* vtx)
 {
-    std::string p, v;
-    if (World_OnShaderBuild(pxl, vtx, p, v)) return ES2Shader_Build(self, p.c_str(), v.c_str());
-    return ES2Shader_Build(self, pxl, vtx);
+    std::string p, v, wv;
+    const char* P = pxl; const char* V = vtx;
+    if (World_OnShaderBuild(pxl, vtx, p, v)) { P = p.c_str(); V = v.c_str(); }
+    if (pswind::CheckBuild(P, V, wv)) V = wv.c_str();        // 1.6.5: wind code that does not compile here is removed again
+    return ES2Shader_Build(self, P, V);
 }
 
 DECL_HOOKi(RQ_Command_rqSelectShader, char** ptr)
 {
     int r = RQ_Command_rqSelectShader(ptr);
     World_OnShaderSelected();           // game has just called glUseProgram
+    pswind::OnProgram();                // 1.6.5: wind time / strength / direction (only programs with PS_WindA)
     return r;
 }
 
 DECL_HOOKi(RQ_Command_rqDeleteShader, char** ptr)
 {
     World_ClearProgramCache();          // GL program ids may be recycled
+    pswind::ClearPrograms();
     return RQ_Command_rqDeleteShader(ptr);
 }
 
 DECL_HOOKi(RQShader_BuildSource, unsigned flags, const char** pxl, const char** vtx)
 {
     int r = RQShader_BuildSource(flags, pxl, vtx);
+    if (r && vtx && *vtx)
+    {   // 1.6.5 [Wind]: variants with the wind flag bits get the sway code first (the shadow / world patches then see the moved WorldPos)
+        static thread_local std::string s_wind;
+        if (pswind::PatchVertex(flags, pxl ? *pxl : nullptr, *vtx, s_wind)) *vtx = s_wind.c_str();
+    }
     if (r) World_OnBuildSource(flags, pxl, vtx);   // swaps *pxl / *vtx for patched copies (the caller hashes + strdup()s them right after)
     return r;
 }
@@ -302,6 +372,7 @@ static void OnRqEvent(int ev)
 {
     if (g_ctx == EGL_NO_CONTEXT || eglGetCurrentContext() != g_ctx) return;
     if (ev == PSRQ_AFTER_SCENE) { g_sceneThisFrame = true; return; }
+    if (ev == PSRQ_CLOUDS) { if (g_inGame) { psclouds::Render(); World_OnShaderSelected(); } return; }
     if (ev != PSRQ_POST || !g_sceneThisFrame || g_fxThisFrame) return;          // menus / loading screens: no world this frame
     if (!(g_inGame && g_cfg.enabled && g_cfg.postFx && !FX_Failed())) return;
     PSGLState gs; gs.Save();
@@ -330,6 +401,26 @@ DECL_HOOKv(CPostEffects_MobileRender)
     RQ32_Post(PSRQ_POST);
     CPostEffects_MobileRender();
 }
+
+// 1.6.5 [Clouds]: game thread. The sky gradient was just recorded; our command follows it in the render queue -> clouds over the sky,
+// under everything the world draws afterwards.
+DECL_HOOKv(CClouds_RenderBackground, short tr, short tg, short tb, short br, short bg, short bb, short a7, short a8)
+{
+    CClouds_RenderBackground(tr, tg, tb, br, bg, bb, a7, a8);
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now(); const float d = std::chrono::duration<float>(now - last).count(); last = now;
+    const short sky[6] = { tr, tg, tb, br, bg, bb };
+    if (g_cfg.enabled && g_cfg.skyCloudsOn && psclouds::Snapshot(sky, d))
+    { if (RQ32_Post(PSRQ_CLOUDS)) ++psclouds::S().posted; }
+}
+
+// 1.6.5 [Wind]: the render callbacks of buildings / dynamic objects mark the atomic being drawn; EmuShader::EvaluateRenderFlags then
+// adds the wind flag bits for that draw (common/ps_wind.h).
+DECL_HOOKv(EmuShader_EvaluateRenderFlags) { EmuShader_EvaluateRenderFlags(); pswind::AdjustFlags(); }
+DECL_HOOKv(CustomBuildingRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); CustomBuildingRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
+DECL_HOOKv(CustomBuildingDNRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); CustomBuildingDNRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
+DECL_HOOKv(DefaultAllInOneRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); DefaultAllInOneRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
+DECL_HOOKv(MatFXAllInOneRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); MatFXAllInOneRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
 
 // 1.6.2 [SunShadows]: game thread, once per frame - the time cycle has just written this frame's shadow vectors
 DECL_HOOKv(CTimeCycle_Update)
@@ -566,8 +657,18 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         char kill[640]; snprintf(kill, sizeof(kill), "%s/disable.txt", g_dir);
         if (access(kill, F_OK) == 0) { logger->Info("disable.txt found - TyFMCGFX stays inactive"); return; }
     }
+    {   // 1.6.5: the run log is opened first, so every step below is in it (like Real Shadow Sun's log)
+        static const char* kFallback[] = { "/storage/emulated/0/Android_unprotected/data/com.rockstargames.gtasa/files/" PS_DIR_NAME,
+                                           "/sdcard/Android/data/com.rockstargames.gtasa/files/" PS_DIR_NAME };
+        PS_LogOpen(g_dir, kFallback, 2);
+        PS_FileLog("==== TyFMCGFX " PS_VERSION " (%d-bit, " PS_GAME_INFO ") launch ====", PS_BITS);
+        PS_FileLog("folder: %s  log: %s", g_dir, PS_LogFilePath());
+        PS_FileLog("AML: libGTASA.so handle %p, SAUtils %s", hGame, GetInterface("SAUtils") ? "found" : "not installed");
+    }
     snprintf(g_iniPath, sizeof(g_iniPath), "%s/" PS_INI_NAME, g_dir);
-    if (!PS_LoadSettings(g_cfg, g_iniPath)) PS_SaveSettings(g_cfg, g_iniPath);
+    if (!PS_LoadSettings(g_cfg, g_iniPath)) { PS_SaveSettings(g_cfg, g_iniPath); PS_FileLog("config: %s not found - created with the defaults", g_iniPath); }
+    else PS_SaveSettings(g_cfg, g_iniPath);   // 1.6.5: writes the new [Wind] / [Clouds] / [Log] sections into an older ini
+    LogConfig();
     UI_SetIniPath(g_iniPath);
     World_SetEnabled(g_cfg.enabled && g_cfg.worldPatch);
     World_SetCompileCel(g_cfg.celWorld);
@@ -581,11 +682,13 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
             if (access(old13, F_OK) == 0) { remove(old13); logger->Info("removed the 1.3.0/1.3.1 shadow guard file"); }
         }
         snprintf(g_guardPath, sizeof(g_guardPath), "%s/shadow_guard_v132.txt", g_dir);
-        snprintf(PS_LogFilePath(), 640, "%s/tyfmcgfx_log.txt", g_dir);
-        { FILE* lf = fopen(PS_LogFilePath(), "rb"); if (lf) { fseek(lf, 0, SEEK_END); long sz = ftell(lf); fclose(lf); if (sz > 96 * 1024) remove(PS_LogFilePath()); } }
-        PS_FileLog("---- launch: TyFMCGFX " PS_VERSION " (%d-bit) ----", PS_BITS);
-        if (g_cfg.shadows && g_cfg.shadowGuard && access(g_guardPath, F_OK) == 0) { g_guardTripped = true; logger->Info("shadow_guard_v132.txt found: shadows are in SAFE MODE (previous launch did not finish). Menu > DynamicShadows > Retry shadows, then restart."); }
-        else if (g_cfg.shadows && g_cfg.shadowGuard) { FILE* gf = fopen(g_guardPath, "w"); if (gf) { fputs("exists while the first minute of shadows has not finished; Retry shadows in the menu or CrashGuard = 0 in " PS_INI_NAME " disables this\n", gf); fclose(gf); g_guardActive = true; } }
+        if (g_cfg.shadows && g_cfg.shadowGuard && access(g_guardPath, F_OK) == 0)
+        {   // 1.6.5: safe mode lasts ONE launch only: the guard file is deleted now, the next launch tries shadows again
+            g_guardTripped = true; remove(g_guardPath);
+            logger->Info("shadow_guard_v132.txt found: the previous launch ended during the first shadow frames - shadows are off for THIS launch only");
+            PS_FileLog("shadows: SAFE MODE for this launch (the previous launch ended during its first shadow replays). The next launch tries again; CrashGuard = 0 in " PS_INI_NAME " disables the guard.");
+        }
+        else if (g_cfg.shadows && g_cfg.shadowGuard) { FILE* gf = fopen(g_guardPath, "w"); if (gf) { fputs("exists only during the first shadow-map replays (1.6.5); CrashGuard = 0 in " PS_INI_NAME " disables this\n", gf); fclose(gf); g_guardActive = true; } }
         if (g_guardTripped) Shadow_SetGuardFailed(true);
         World_SetCompileShadows(g_cfg.shadows && !g_guardTripped);
     }
@@ -635,6 +738,39 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         HOOKSYM(RQ_Command_rqSelectShader, hGame, "_Z25RQ_Command_rqSelectShaderRPc");
         HOOKSYM(RQ_Command_rqDeleteShader, hGame, "_Z25RQ_Command_rqDeleteShaderRPc");
     }
+    {   // 1.6.5 [Wind]
+        static void* s_hW; s_hW = hGame;
+        pswind::Cfg wc; wc.on = g_cfg.windOn; wc.intensity = g_cfg.windIntensity; wc.speed = g_cfg.windSpeed; wc.rainBoost = g_cfg.windRainBoost;
+        wc.trees = g_cfg.windTrees; wc.plants = g_cfg.windPlants; wc.flex = g_cfg.windFlex; wc.debug = g_cfg.windDebug || g_cfg.logVerbose;
+        const bool sym = pswind::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hW, n); }, wc);
+        PS_FileLog("wind: symbols %s (%s)", sym ? "ok" : "MISSING", pswind::S().note);
+        const char* kEval = "_ZN9EmuShader19EvaluateRenderFlagsEv";
+        const char* kCB[4] = { "_ZN23CCustomBuildingPipeline18CustomPipeRenderCBEP10RwResEntryPvhj", "_ZN25CCustomBuildingDNPipeline18CustomPipeRenderCBEP10RwResEntryPvhj",
+                               "_Z32_rxOpenGLDefaultAllInOneRenderCBP10RwResEntryPvhj", "_Z30_rpMatFXOpenGLAllInOneRenderCBP10RwResEntryPvhj" };
+        int cbs = 0;
+        if (sym && g_cfg.worldPatch && aml->GetSym(hGame, kEval))
+        {
+            HOOKSYM(EmuShader_EvaluateRenderFlags, hGame, kEval);
+            if (aml->GetSym(hGame, kCB[0])) { HOOKSYM(CustomBuildingRenderCB, hGame, kCB[0]); ++cbs; }
+            if (aml->GetSym(hGame, kCB[1])) { HOOKSYM(CustomBuildingDNRenderCB, hGame, kCB[1]); ++cbs; }
+            if (aml->GetSym(hGame, kCB[2])) { HOOKSYM(DefaultAllInOneRenderCB, hGame, kCB[2]); ++cbs; }
+            if (aml->GetSym(hGame, kCB[3])) { HOOKSYM(MatFXAllInOneRenderCB, hGame, kCB[3]); ++cbs; }
+            pswind::S().hooked = cbs > 0;
+        }
+        PS_FileLog("wind: %s - EvaluateRenderFlags %p, %d/4 render callbacks hooked (%p %p %p %p)",
+                   pswind::S().hooked ? (g_cfg.windOn ? "ON" : "hooked, Enabled = 0") : "OFF (symbols missing or WorldShaderPatches = 0)",
+                   (void*)aml->GetSym(hGame, kEval), cbs, (void*)aml->GetSym(hGame, kCB[0]), (void*)aml->GetSym(hGame, kCB[1]), (void*)aml->GetSym(hGame, kCB[2]), (void*)aml->GetSym(hGame, kCB[3]));
+    }
+    {   // 1.6.5 [Clouds]
+        static void* s_hC; s_hC = hGame;
+        psclouds::Cfg cc; cc.on = g_cfg.skyCloudsOn; cc.opacity = g_cfg.skyCloudOpacity; cc.coverage = g_cfg.skyCloudCoverage; cc.speed = g_cfg.skyCloudSpeed; cc.quality = g_cfg.skyCloudQuality;
+        const bool ok = psclouds::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hC, n); }, cc);
+        const char* kBg = "_ZN7CClouds16RenderBackgroundEssssssss";
+        if (ok && g_postHooked) { HOOKSYM(CClouds_RenderBackground, hGame, kBg); psclouds::S().hooked = true; }
+        PS_FileLog("clouds: %s - RenderBackground %p (%s)", psclouds::S().hooked ? (g_cfg.skyCloudsOn ? "ON" : "hooked, Enabled = 0") : "OFF (symbols or render-queue events missing)",
+                   (void*)aml->GetSym(hGame, kBg), psclouds::S().note);
+    }
+    LogHooks(hGame);
     SetupSAUtils();
     logger->Info("TyFMCGFX " PS_VERSION " loaded (%d-bit). Config: %s", PS_BITS, g_iniPath);
 }

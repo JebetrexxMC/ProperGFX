@@ -1,4 +1,4 @@
-# TyFMCGFX.ini: sections added in 1.5.0 and 1.6.0 (64-bit)
+# TyFMCGFX.ini: sections added in 1.5.0, 1.6.0 (64-bit) and 1.6.5
 
 The settings file is `files/TyFMCGFX/TyFMCGFX.ini` (1.4-1.5: `files/ProperGFX/TYFMC.ProperGFX.ini`, moved and renamed automatically on the first 1.6.0 launch). The mod writes every key with its default the first time it runs. All of these can also be changed in the menu and through the [API](../API.md).
 
@@ -56,3 +56,18 @@ The settings file is `files/TyFMCGFX/TyFMCGFX.ini` (1.4-1.5: `files/ProperGFX/TY
 LUT (unchanged since 1.4.2): `[LUT] Folders =` is the folder (empty = `files/TyFMCGFX` and `files/TyFMCGFX/luts`), and `File =` is the file name with its extension, for example `File = warm.png`.
 
 Quality presets (Low / Medium / High / Ultra) set these too: Ultra turns on 4 cascades, PCSS, full-resolution SSGI, volumetric clouds, the PBR sky and TAA.
+
+## Added in 1.6.5 (both builds)
+
+| Section | Key | Default | Meaning |
+|---|---|---|---|
+| Wind | Enabled | 1 | Wind on vegetation, flags and cables (needs WorldShaderPatches = 1) |
+| Wind | Intensity / Speed / RainBoost | 1.0 / 1.0 / 1.0 | Sway size, sway speed, extra strength in rain / storms |
+| Wind | Trees / Plants / FlagsAndCables | 1 / 1 / 1 | Per kind; tree trunks are always rigid, cacti never move |
+| Wind | LogModels | 0 | Write every classified model name to the log |
+| Clouds | Enabled / Opacity / Coverage / Speed | 1 / 0.6 / 0.5 / 1.0 | Ray-marched cloud layer after the sky |
+| Clouds | Quality | 1 | 0 = flat layer, 1 = 5 steps, 2 = 8 steps |
+| Log | Verbose | 0 | 1 = more detail in `tyfmcgfx_log.txt` |
+| DepthOfField | Strength / Aperture / Radius | 0.5 / 0.6 / 0.7 | New, softer defaults (were 0.8 / 1.0 / 1.0; old defaults are replaced once) |
+
+Log: `files/TyFMCGFX/tyfmcgfx_log.txt` (previous run: `tyfmcgfx_log_prev.txt`).

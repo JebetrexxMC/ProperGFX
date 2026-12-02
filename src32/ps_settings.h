@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.4"
+#define PS_VERSION     "1.6.5"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -82,12 +82,12 @@ struct PSSettings
     float chromaticStrength = 0.35f;
     // ---- [DepthOfField] (tilt-shift, no depth buffer on mobile) ----
     bool  tiltShift    = false;
-    float tiltFocus = 0.5f, tiltWidth = 0.22f, tiltStrength = 0.8f;
+    float tiltFocus = 0.5f, tiltWidth = 0.22f, tiltStrength = 0.5f;   // 1.6.5: 0.8 -> 0.5 (less blur)
     int   dofMode      = 2;          // 1.6.1: 0 = tilt-shift band, 1 = center focus (circle), 2 = real depth (camera depth pass, ps_shadow.cpp)
     float dofFocusDist = 0.f;        // manual focus distance in metres, 0 = auto focus
-    float dofAperture  = 1.0f;       // more = shallower depth of field
+    float dofAperture  = 0.6f;       // 1.6.5: 1.0 -> 0.6 (normal, not too much blur) - more = shallower depth of field
     float dofBokeh     = 0.6f;
-    float dofRadius    = 1.0f;
+    float dofRadius    = 0.7f;      // 1.6.5: 1.0 -> 0.7
     // ---- [Underwater] ----
     bool  underwater   = true;
     float underwaterStrength = 1.0f;
@@ -149,6 +149,13 @@ struct PSSettings
     bool  buttonLock   = false;      // [Button] Lock: the floating button can not be dragged (1.6.0)
     bool  buttonCollapse = true;     // shrink to a small dot when idle so it never covers other mods' buttons
     float uiScale      = 1.0f;
+    // ---- 1.6.5 [Wind] trees (leaves only, rigid trunks), grass / plants (not cacti), flags and cables sway (common/ps_wind.h) ----
+    bool  windOn = true; float windIntensity = 1.0f, windSpeed = 1.0f, windRainBoost = 1.0f;
+    bool  windTrees = true, windPlants = true, windFlex = true, windDebug = false;
+    // ---- 1.6.5 [Clouds] own ray-marched cloud layer drawn right after the game's sky (common/ps_clouds.h) ----
+    bool  skyCloudsOn = true; float skyCloudOpacity = 0.6f, skyCloudCoverage = 0.5f, skyCloudSpeed = 1.0f; int skyCloudQuality = 1;
+    // ---- 1.6.5 [Log] ----
+    bool  logVerbose = false;      // more lines in tyfmcgfx_log.txt (every patched shader, every wind model)
 };
 
 extern uint32_t g_worldGen;                 // bumped whenever an object-shader uniform may have changed

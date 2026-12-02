@@ -1,8 +1,8 @@
-// TyFMCGFX 1.6.0 - public API for other AML mods
+// TyFMCGFX 1.6.5 - public API for other AML mods (1.6.5: renamed from propergfx_api.h; the old ProperGFX_* names still work)
 //
 // Two ways to use it (both are the same functions):
-//   1) AML interface:   IProperGFX* pgfx = (IProperGFX*)GetInterface("TyFMCGFX");    (#include <mod/interface.h>)
-//   2) dlsym:           dlsym(dlopen("libTyFMCGFX64.so", RTLD_NOLOAD), "ProperGFX_SetValue") ...
+//   1) AML interface:   ITyFMCGFX* gfx = (ITyFMCGFX*)GetInterface("TyFMCGFX");    (#include <mod/interface.h>)
+//   2) dlsym:           dlsym(dlopen("libTyFMCGFX64.so", RTLD_NOLOAD), "TyFMCGFX_SetValue") ...
 //
 // All setters are thread safe: changes are queued and applied on the render thread at the start of the next frame.
 // Section / key names are exactly the ones in TyFMCGFX.ini (case-insensitive), e.g. ("Bloom", "Intensity", "0.6"),
@@ -10,12 +10,13 @@
 // written to the ini unless you call Save().
 #pragma once
 
-#define PROPERGFX_API_VERSION 1
+#define TYFMCGFX_API_VERSION 1
+#define PROPERGFX_API_VERSION TYFMCGFX_API_VERSION   // old name
 
-struct IProperGFX
+struct ITyFMCGFX
 {
-    int         apiVersion;                                                         // PROPERGFX_API_VERSION
-    const char* (*GetVersion)();                                                    // "1.5.0"
+    int         apiVersion;                                                         // TYFMCGFX_API_VERSION
+    const char* (*GetVersion)();                                                    // "1.6.5"
     bool        (*SetValue)(const char* section, const char* key, const char* value);   // false = unknown section/key
     bool        (*GetValue)(const char* section, const char* key, char* out, int outLen);
     bool        (*SetFloat)(const char* section, const char* key, float value);
@@ -28,6 +29,26 @@ struct IProperGFX
     void        (*SetLutFile)(const char* folder, const char* file);                // [LUT] Folder / File (file with .png)
 };
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+const char* TyFMCGFX_GetVersion();
+bool TyFMCGFX_SetValue(const char* section, const char* key, const char* value);
+bool TyFMCGFX_GetValue(const char* section, const char* key, char* out, int outLen);
+bool TyFMCGFX_SetFloat(const char* section, const char* key, float value);
+bool TyFMCGFX_SetBool(const char* section, const char* key, bool value);
+void TyFMCGFX_SetEnabled(bool enabled);
+bool TyFMCGFX_IsEnabled();
+void TyFMCGFX_Reload();
+void TyFMCGFX_Save();
+void TyFMCGFX_OpenMenu();
+void TyFMCGFX_SetLutFile(const char* folder, const char* file);
+#ifdef __cplusplus
+}
+#endif
+
+// ---- 1.5 / 1.6.0-1.6.4 names (same functions, kept so existing mods keep working) ----
+typedef ITyFMCGFX IProperGFX;
 #ifdef __cplusplus
 extern "C" {
 #endif

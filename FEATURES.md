@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.4 (formerly Proper GFX Mobile): feature status
+# TyFMCGFX 1.6.5 (formerly Proper GFX Mobile): feature status
 
 The 1.5.0 deferred screen-space features (AO / GI, skylight, ambient, contact shadows, volumetrics, clouds, PBR sky, aurora, SSR, rain, caustics, TAA, FSR, depth DoF, 4 cascades + PCSS) are in the **64-bit** build (GTA SA 2.10, GLSL ES 3.00). The 32-bit build (2.00) gets the new menu style, the icon button and the menu fix.
 
@@ -60,7 +60,7 @@ Legend: ✅ implemented · 🟡 approximated · ❌ not possible on this engine 
 | 50 | Unlimited TXDPs | ❌ not possible on this engine | IDE / streaming parser hooks (separate mod). |
 | 51 | 11k textures configured | ❌ not possible on this engine | PC data pack, not code. |
 | 52 | ModLoader implementation | ✅ implemented | AML mod; LUTs / custom.glsl / ini load from `files/TyFMCGFX/`. |
-| 53 | Public API for modders | ✅ implemented | 64-bit: TyFMCGFX API (`src64/propergfx_api.h`), AML interface `TyFMCGFX` + exported C functions (see API.md). |
+| 53 | Public API for modders | ✅ implemented | 64-bit: TyFMCGFX API (`src64/tyfmcgfx_api.h`), AML interface `TyFMCGFX` + exported C functions (see API.md). |
 | 54 | In-game GUI editor | ✅ implemented | Firestorm Preferences menu (green accents), search box with on-screen keyboard, every setting live, presets 1-8, OK / Cancel. |
 | 55 | Lens flare | 🟡 approximated | Screen-space ghosts / halo. |
 | 56 | Anisotropic hair / SSS / terrain splat maps | ❌ not possible on this engine | Need per-material shaders and data. |
@@ -77,5 +77,8 @@ Legend: ✅ implemented · 🟡 approximated · ❌ not possible on this engine 
 | 67 | Rain on cars | 🟡 approximated | 64-bit 1.6.0 `[RainOnCars]`: bead pattern + wet film in the vehicle env-map shader (only shaders with `Out_Tex0`). |
 | 68 | Draw distance / streaming memory | ✅ implemented | 64-bit 1.6.0 `[Performance]`. |
 | 69 | Lit / living windows, PBR material highlights, render scale (ZyZ 2.0) | ❌ not ported | Need ZyZ's own per-model texture tables / a lower-resolution scene target the game does not provide; left out on purpose. |
+| 70 | Wind on trees, grass, plants, flags, cables | ✅ implemented | 1.6.5 `[Wind]` (both builds): own shader variants per model kind; leaves flutter, trunks stay rigid, cacti / dead trees / stumps / LOD never move. Not on `CPlantMgr` procedural grass. |
+| 71 | Sky clouds | 🟡 approximated | 1.6.5 `[Clouds]` (both builds): half-res ray-marched cloud layer after the sky, sun / rain / wind driven (a layer, not a full 3D volume). |
+| 72 | Run log with live status | ✅ implemented | 1.6.5: time-stamped `tyfmcgfx_log.txt` (GPU, settings, hooks, every ~5 s shadows / sun / DoF / wind / clouds). |
 
 **Totals:** 35 implemented, 16 approximated, 18 not possible / not ported (out of 69).

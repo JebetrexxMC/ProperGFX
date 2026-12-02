@@ -60,7 +60,7 @@ void OurCommand(char** pp)
     *pp += 8;
     uint64_t pay = 0; memcpy(&pay, *pp, 8); *pp += 8;
     const int ev = (int)(pay & 0xff), arg = (int)((pay >> 8) & 0xffff);
-    if (ev >= 0 && ev < 5) ++S.ran[ev];
+    if (ev >= 0 && ev < 6) ++S.ran[ev];
     if (g_handler) g_handler(ev, arg);
 }
 
@@ -243,9 +243,9 @@ bool Scene_PostEvent(int ev, int arg)
 {
     // 1.6.2 HUD fix: the post-effect events (after the world, before the HUD) are needed whenever the post effects are on - 1.6.1 only
     // sent them while shadows / deferred lighting were on, so with DynamicShadows off the effects fell back to swap time and graded the HUD
-    const bool want = g_wanted || (g_postWanted && (ev == PS_EV_AFTER_SCENE || ev == PS_EV_POST));
-    if (!want || ev < 0 || ev > 4) return false;
-    if (S.disabled && ev != PS_EV_AFTER_SCENE && ev != PS_EV_POST) return false;   // a failed depth upgrade must not take the HUD fix with it
+    const bool want = g_wanted || (g_postWanted && (ev == PS_EV_AFTER_SCENE || ev == PS_EV_POST || ev == PS_EV_CLOUDS));
+    if (!want || ev < 0 || ev > 5) return false;
+    if (S.disabled && ev != PS_EV_AFTER_SCENE && ev != PS_EV_POST && ev != PS_EV_CLOUDS) return false;   // a failed depth upgrade must not take the HUD fix with it
     if (!Register()) return false;
     char* rq = (char*)*g_rqVar;
     if (!rq) return false;
@@ -298,6 +298,6 @@ const PSSceneStats& Scene_Stats() { return S; }
 
 void Scene_RunEventForTest(int ev, int arg)
 {
-    if (ev >= 0 && ev < 5) ++S.ran[ev];
+    if (ev >= 0 && ev < 6) ++S.ran[ev];
     if (g_handler) g_handler(ev, arg);
 }

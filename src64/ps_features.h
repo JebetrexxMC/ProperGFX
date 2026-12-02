@@ -44,7 +44,7 @@ static const PSFeature kFeatures[] = {
  {"Rain falling effect", 0, "64-bit: screen-space rain streaks ([RainFall])."},
  {"Vehicle PBR, fresnel and rain", 1, "Reflection / specular multipliers + wet look; 64-bit SSR adds fresnel reflections on cars."},
  {"Volumetric plane contrails", 2, "Needs the plane entities' positions per frame + a particle system."},
- {"Animated wind", 2, "Vegetation is not tagged in the game's shaders."},
+ {"Animated wind (trees, grass, plants, flags, cables)", 1, "1.6.5 [Wind]: own wind shader variants (leaves only on trees, rigid trunks, no cacti)."},
  {"Pickup shine", 2, "Pickups share generic shaders."},
  {"First-person anti-clipping", 1, "Near-clip override."},
  {"Artistic: VHS", 0, "Scanlines, tracking noise, chroma bleed."},

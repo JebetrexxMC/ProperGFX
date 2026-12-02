@@ -1,4 +1,5 @@
 #include "ps_deferred.h"
+#include <chrono>
 #include "ps_shadow.h"
 #include "ps_glsl.h"
 #include "ps_log.h"
@@ -22,6 +23,7 @@ struct DState
     GLuint copyTex = 0; int cw = 0, ch = 0; GLenum copyFmt = GL_RGBA;
     RT aoA, aoB, volA, volB, compRT, focusRT[2], cocRT, hist[2], post;
     int focusIdx = 0, histIdx = 0; bool focusReset = true, histReset = true;
+    float dofFade = 0.f; double dofLast = 0.0;   // 1.6.5: DoF fades in after a restart / rejoin / menu
     double prevPV[16]; float prevCam[3] = {0, 0, 0}; bool havePrev = false;
     GLuint cocOut = 0;
     float frameNo = 0.f;
@@ -335,6 +337,13 @@ void Deferred_AfterScene(const PSSettings& s, int level)
         const int qw = (w + 3) / 4, qh = (h + 3) / 4;
         if (MakeRT(D.cocRT, qw, qh))
         {
+            {   // 1.6.5: a gap of more than 0.5 s (menu, loading, rejoin) restarts the auto focus and the fade-in
+                const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                if (now - D.dofLast > 0.5) { D.focusReset = true; D.dofFade = 0.f; }
+                D.dofLast = now;
+                if (D.focusReset) D.dofFade = 0.f;
+                D.dofFade = fminf(1.f, D.dofFade + fminf(fmaxf(D.f.dt, 0.f), 0.1f) / 1.5f);
+            }
             RT& cur = D.focusRT[D.focusIdx ^ 1]; RT& prev = D.focusRT[D.focusIdx];
             GLuint p = D.focus.id;
             Target(cur); glUseProgram(p); Common(p, c, e, w, h);
@@ -348,12 +357,12 @@ void Deferred_AfterScene(const PSSettings& s, int level)
             Tex(0, c.depthTex); Tex(1, cur.tex); S1i(p, "uFocus", 1);
             // sharp zone grows with the focus distance; Strength = how much blur, FocusWidth = how deep the sharp zone is
             S4(p, "uP", 0.5f + s.tiltWidth * 8.f, 1.f, 0.6f + s.tiltStrength * 0.6f, 0.35f + s.tiltStrength * 0.65f);
-            S4(p, "uQ", s.dofFocusDist, s.dofAperture, 0.f, 0.f);   // 1.6.1: manual focus (0 = auto), aperture
+            S4(p, "uQ", s.dofFocusDist, s.dofAperture, D.dofFade, 0.f);   // 1.6.1: manual focus (0 = auto), aperture
             Draw();
             D.cocOut = D.cocRT.tex; D.st.coc = true;
         }
     }
-    else D.focusReset = true;
+    else { D.focusReset = true; D.dofFade = 0.f; }
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)c.fbo);
     D.st.ready = true;
     Note(wantComp ? "ok" : (dof ? "ok (adaptive depth of field only)" : "idle"));

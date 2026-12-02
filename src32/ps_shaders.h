@@ -1,4 +1,4 @@
-// Proper Shader Mobile - GLSL ES 1.00 sources (GLES2). The final composite is compiled as a *variant*:
+// TyFMCGFX (formerly Proper Shader Mobile) - GLSL ES 1.00 sources (GLES2). The final composite is compiled as a *variant*:
 // every feature that is switched off is removed at compile time, so it costs nothing on the GPU.
 #pragma once
 
@@ -181,28 +181,33 @@ HP float hash21(HP vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 437
 // every tap is weighted by its own blur (a sharp object never smears into the blurred background), big blurs read the pre-blurred copy.
 uniform sampler2D uCamDepth;
 uniform vec4 uDofP;   // mode, manual focus (m, 0 = auto), aperture, radius
-uniform vec4 uDofQ;   // bokeh, strength, sharp zone (focus width), 0
-HP float dofZ(vec2 uv){ vec4 c = texture2D(uCamDepth, uv); if (c.b < 0.5) return 3000.0; return exp2((c.r * 255.0 * 256.0 + c.g * 255.0) / 65535.0 * 11.0) - 1.0; }
+uniform vec4 uDofQ;   // bokeh, strength, sharp zone (focus width), fade-in (1.6.5: 0 right after a restart / rejoin -> 1 over ~1.5 s)
+// 1.6.5: a pixel without geometry in the depth pass (sky, or the pass not filled yet after a rejoin) returns -1 = "unknown" and is NEVER
+// blurred. Before, it counted as 3000 m away: right after loading the depth pass was empty, so the whole screen was "far" and got the
+// strongest blur (the DoF "covering the screen" bug).
+HP float dofZ(vec2 uv){ vec4 c = texture2D(uCamDepth, uv); if (c.b < 0.5) return -1.0; return exp2((c.r * 255.0 * 256.0 + c.g * 255.0) / 65535.0 * 11.0) - 1.0; }
 vec2 dofCoc(HP float z, HP float f){
+  if (z < 0.0 || f < 0.0) return vec2(0.0);
   HP float zone = 0.5 + uDofQ.z * 8.0 + f * 0.15;
   HP float far  = max(z - f - zone, 0.0) / max(z, 0.1);
   HP float near = max(f - zone * 0.5 - z, 0.0) / max(z, 0.1);
-  float cf = clamp(far * (0.35 + uDofQ.y * 0.65) * uDofP.z * 2.2, 0.0, 1.0);
-  float cn = clamp(near * (0.6 + uDofQ.y * 0.6) * uDofP.z * 1.4, 0.0, 1.0);
-  return vec2(max(cf, cn), cn);
+  float cf = clamp(far * (0.35 + uDofQ.y * 0.65) * uDofP.z * 1.4, 0.0, 1.0);
+  float cn = clamp(near * (0.6 + uDofQ.y * 0.6) * uDofP.z * 0.9, 0.0, 1.0);
+  return vec2(max(cf, cn), cn) * uDofQ.w;
 }
 vec3 dofDepth(vec3 col, vec2 uv, vec2 px){
   HP float f = uDofP.y;
-  if (f < 0.05) {                                 // auto focus: what is in the screen centre (nearer taps win a bit)
+  if (f < 0.05) {                                 // auto focus: what is in the screen centre (nearer taps win a bit); sky / empty taps are ignored
     HP float zs = 0.0, ws = 0.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      HP float l = min(dofZ(vec2(0.5) + vec2(float(x), float(y)) * 0.04), 1500.0);
-      HP float w = 1.0 / (1.0 + l * 0.02); zs += l * w; ws += w;
+      HP float l = dofZ(vec2(0.5) + vec2(float(x), float(y)) * 0.04);
+      if (l >= 0.0) { l = min(l, 400.0); HP float w = 1.0 / (1.0 + l * 0.02); zs += l * w; ws += w; }
     }
+    if (ws < 0.001) return col;                   // nothing to focus on (sky / loading): no blur at all
     f = zs / ws;
   }
-  f = max(f, 0.3);
-  float rmax = 10.0 * uDofP.w * (uRes.y / 720.0) * clamp(uDofQ.y * 1.25, 0.0, 1.5);
+  f = clamp(f, 0.3, 400.0);
+  float rmax = 7.0 * uDofP.w * (uRes.y / 720.0) * clamp(uDofQ.y * 1.25, 0.0, 1.5);
   vec2 c0 = dofCoc(dofZ(uv), f);
   float nd = c0.y;
   for (int k = 0; k < 4; k++) { float a = float(k) * 1.5707963 + 0.785398; nd = max(nd, dofCoc(dofZ(uv + vec2(cos(a), sin(a)) * px * rmax * 0.6), f).y * 0.85); }

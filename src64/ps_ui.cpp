@@ -525,6 +525,28 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     }
     if (page == P_SHADOWS) {
     Sep("SHADOWS");
+    if (FeatureBegin("Wind - trees, grass, plants, flags and cables sway", &s.windOn))
+    {
+        SliderF("Intensity", &s.windIntensity, 0.f, 3.f);
+        SliderF("Speed", &s.windSpeed, 0.1f, 3.f);
+        SliderF("Rain / storm boost", &s.windRainBoost, 0.f, 3.f);
+        Check("Trees (leaves move, trunks stay rigid)", &s.windTrees);
+        Check("Grass, bushes and plants (not cacti)", &s.windPlants);
+        Check("Flags, banners, washing lines and cables", &s.windFlex);
+        Check("Log every wind model (tyfmcgfx_log.txt)", &s.windDebug);
+        Note("Follows the game's wind (CWeather::Wind / WindDir): calm days barely move, storms bend the trees. Turning Trees / Plants / Flags off works live; Enabled needs WorldShaderPatches.");
+        FeatureEnd();
+    }
+    if (FeatureBegin("Clouds - ray-marched cloud layer in the sky", &s.skyCloudsOn))
+    {
+        SliderF("Opacity", &s.skyCloudOpacity, 0.f, 1.f);
+        SliderF("Coverage", &s.skyCloudCoverage, 0.f, 1.f);
+        SliderF("Speed", &s.skyCloudSpeed, 0.f, 5.f);
+        static const char* kQ[] = { "Low (flat layer)", "Medium (5 steps)", "High (8 steps)" };
+        Combo("Quality", &s.skyCloudQuality, kQ, 3);
+        Note("Drawn right after the game's sky, so buildings and trees cover it. Colours follow the sun (day / sunset / night), rain closes and darkens the sky, the wind moves it.");
+        FeatureEnd();
+    }
     if (FeatureBegin("SunShadows - the game's own shadows follow the sun", &s.sunShadowsOn))
     {
         SliderF("Length", &s.sunShadowLength, 0.5f, 2.5f);

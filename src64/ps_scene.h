@@ -13,7 +13,7 @@
 #include <GLES2/gl2.h>
 #include <stdint.h>
 
-enum PSSceneEvent { PS_EV_BEFORE_SCENE = 1, PS_EV_AFTER_SCENE = 2, PS_EV_TAG = 3, PS_EV_POST = 4 };
+enum PSSceneEvent { PS_EV_BEFORE_SCENE = 1, PS_EV_AFTER_SCENE = 2, PS_EV_TAG = 3, PS_EV_POST = 4, PS_EV_CLOUDS = 5 };   // 1.6.5: CLOUDS = right after CClouds::RenderBackground
 // 1.5.0: PS_EV_POST is posted by the CPostEffects::MobileRender hook (game thread) = the 3D world and its effects are done, the HUD /
 // radar / menus are not drawn yet: TyFMCGFX's post effects run there, on the scene target, so menus and the pause menu are never touched.
 // 1.4.6: PS_EV_TAG carries an entity kind (PSDrawKind) in `arg`: posted by the CEntity::Render hook before (kind) and after (0)
@@ -25,7 +25,7 @@ struct PSSceneStats
 {
     bool  rqSymbols = false, rqReady = false, rqBadLayout = false, chained = false, threaded = false;
     int   rqSlot = -1;
-    uint32_t posted[5] = {0, 0, 0, 0, 0}, ran[5] = {0, 0, 0, 0, 0}, skippedFull = 0;
+    uint32_t posted[6] = {0, 0, 0, 0, 0, 0}, ran[6] = {0, 0, 0, 0, 0, 0}, skippedFull = 0;
     // depth upgrade
     int   sceneFbo = 0, w = 0, h = 0, depthBits = 0, stencilBits = 0, swaps = 0, failures = 0, targets = 0;
     GLuint depthTex = 0;

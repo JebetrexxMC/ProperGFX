@@ -1,4 +1,4 @@
-// Proper Shader Mobile - screen-space post-processing pipeline (GLES2)
+// TyFMCGFX (formerly Proper Shader Mobile) - screen-space post-processing pipeline (GLES2)
 #pragma once
 #include "ps_settings.h"
 

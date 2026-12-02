@@ -38,7 +38,7 @@ vec3 dofBlur(vec2 uv, vec2 px, float m){
 }
 
 vec3 dofDepth(vec3 col, vec2 uv, vec2 px, vec2 res){
-  float rmax = 12.0 * uDofB.y * (res.y / 720.0) * clamp(uDofA.w * 1.25, 0.0, 1.5);   // largest blur radius in pixels
+  float rmax = 8.0 * uDofB.y * (res.y / 720.0) * clamp(uDofA.w * 1.25, 0.0, 1.5);   // largest blur radius in pixels
   vec2 c0 = texture2D(uCoc, uv).rg;
   // near-field dilation: a blurred foreground edge grows over what is behind it
   float nd = c0.g;

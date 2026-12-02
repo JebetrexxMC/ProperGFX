@@ -78,6 +78,10 @@ static const Field kFields[] = {
     B("Outlines", "Enabled", outline) F("Outlines", "Strength", outlineStrength) F("Outlines", "Threshold", outlineThreshold)
     B("VHS", "Enabled", vhs) F("VHS", "Strength", vhsStrength)
     B("Button", "Show", showButton) F("Button", "X", buttonX) F("Button", "Y", buttonY) F("Button", "Size", buttonScale) F("Button", "Opacity", buttonOpacity) B("Button", "AutoCollapse", buttonCollapse) B("Button", "Lock", buttonLock)
+    B("Wind", "Enabled", windOn) F("Wind", "Intensity", windIntensity) F("Wind", "Speed", windSpeed) F("Wind", "RainBoost", windRainBoost)
+    B("Wind", "Trees", windTrees) B("Wind", "Plants", windPlants) B("Wind", "FlagsAndCables", windFlex) B("Wind", "LogModels", windDebug)
+    B("Clouds", "Enabled", skyCloudsOn) F("Clouds", "Opacity", skyCloudOpacity) I("Clouds", "Quality", skyCloudQuality) F("Clouds", "Coverage", skyCloudCoverage) F("Clouds", "Speed", skyCloudSpeed)
+    B("Log", "Verbose", logVerbose)
     F("Menu", "Scale", uiScale)
 };
 static const int kFieldCount = (int)(sizeof(kFields) / sizeof(kFields[0]));
@@ -120,6 +124,9 @@ static void Sanitize(PSSettings& s)
     s.buttonScale = clampf(s.buttonScale, 0.5f, 2.5f); s.buttonOpacity = clampf(s.buttonOpacity, PS_BUTTON_MIN_OPACITY, 1.f);
     s.lutAmount = clampf(s.lutAmount, 0.f, 1.f);
     s.uiScale = clampf(s.uiScale, 0.6f, 2.f);
+    s.windIntensity = clampf(s.windIntensity, 0.f, 3.f); s.windSpeed = clampf(s.windSpeed, 0.1f, 3.f); s.windRainBoost = clampf(s.windRainBoost, 0.f, 3.f);
+    s.skyCloudOpacity = clampf(s.skyCloudOpacity, 0.f, 1.f); s.skyCloudCoverage = clampf(s.skyCloudCoverage, 0.f, 1.f); s.skyCloudSpeed = clampf(s.skyCloudSpeed, 0.f, 5.f);
+    s.skyCloudQuality = s.skyCloudQuality < 0 ? 0 : (s.skyCloudQuality > 2 ? 2 : s.skyCloudQuality);
 }
 
 static int EnumFind(const Field& f, const char* v)
@@ -134,6 +141,7 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
     if (!fp) return false;
     char line[256], sec[64] = "";
     bool any = false;
+    s.windIntensity = -1.f;             // 1.6.5: an ini without [Wind] is older (migrated below)
     s.dofFocusDist = -1.f;              // 1.6.1: an ini without FocusDistance is older: its DoF switches to the real (depth) mode
     while (fgets(line, sizeof(line), fp))
     {
@@ -166,6 +174,12 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
         }
     }
     fclose(fp);
+    if (s.windIntensity < -0.5f)
+    {   // 1.6.5: ini from 1.6.4 or older. Its depth of field still has the old (too blurry) defaults -> the new, normal ones.
+        s.windIntensity = 1.f;
+        if (fabsf(s.dofAperture - 1.f) < 1e-3f && fabsf(s.dofRadius - 1.f) < 1e-3f) { s.dofAperture = 0.6f; s.dofRadius = 0.7f; }
+        if (fabsf(s.tiltStrength - 0.8f) < 1e-3f) s.tiltStrength = 0.5f;
+    }
     if (s.dofFocusDist < -0.5f) { s.dofFocusDist = 0.f; s.dofMode = 2; }
     Sanitize(s);
     return any;

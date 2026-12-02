@@ -1,4 +1,4 @@
-// TyFMCGFX 1.6.0 - public API (see propergfx_api.h)
+// TyFMCGFX 1.6.5 - public API (see tyfmcgfx_api.h)
 #include "ps_api.h"
 #include "ps_ui.h"
 #include <mutex>
@@ -23,35 +23,51 @@ void Push(Op o) { std::lock_guard<std::mutex> l(g_mx); if (g_ops.size() < 4096) 
 }
 
 extern "C" {
-__attribute__((visibility("default"))) const char* ProperGFX_GetVersion() { return PS_VERSION; }
-__attribute__((visibility("default"))) bool ProperGFX_SetValue(const char* s, const char* k, const char* v)
+__attribute__((visibility("default"))) const char* TyFMCGFX_GetVersion() { return PS_VERSION; }
+__attribute__((visibility("default"))) bool TyFMCGFX_SetValue(const char* s, const char* k, const char* v)
 {
     if (!s || !k || !v || !KnownKey(s, k)) return false;
     Push({0, s, k, v}); return true;
 }
-__attribute__((visibility("default"))) bool ProperGFX_GetValue(const char* s, const char* k, char* out, int n)
+__attribute__((visibility("default"))) bool TyFMCGFX_GetValue(const char* s, const char* k, char* out, int n)
 {
     std::lock_guard<std::mutex> l(g_mx);
     if (!g_have) return false;
     return PS_GetValue(g_shadow, s, k, out, n);
 }
-__attribute__((visibility("default"))) bool ProperGFX_SetFloat(const char* s, const char* k, float v) { char b[32]; snprintf(b, sizeof(b), "%.6f", v); return ProperGFX_SetValue(s, k, b); }
-__attribute__((visibility("default"))) bool ProperGFX_SetBool(const char* s, const char* k, bool v) { return ProperGFX_SetValue(s, k, v ? "1" : "0"); }
-__attribute__((visibility("default"))) void ProperGFX_SetEnabled(bool e) { ProperGFX_SetBool("General", "Enabled", e); }
-__attribute__((visibility("default"))) bool ProperGFX_IsEnabled() { std::lock_guard<std::mutex> l(g_mx); return g_have && g_shadow.enabled; }
-__attribute__((visibility("default"))) void ProperGFX_Reload() { Push({1, "", "", ""}); }
-__attribute__((visibility("default"))) void ProperGFX_Save() { Push({2, "", "", ""}); }
-__attribute__((visibility("default"))) void ProperGFX_OpenMenu() { UI_RequestOpen(); }
-__attribute__((visibility("default"))) void ProperGFX_SetLutFile(const char* folder, const char* file)
+__attribute__((visibility("default"))) bool TyFMCGFX_SetFloat(const char* s, const char* k, float v) { char b[32]; snprintf(b, sizeof(b), "%.6f", v); return TyFMCGFX_SetValue(s, k, b); }
+__attribute__((visibility("default"))) bool TyFMCGFX_SetBool(const char* s, const char* k, bool v) { return TyFMCGFX_SetValue(s, k, v ? "1" : "0"); }
+__attribute__((visibility("default"))) void TyFMCGFX_SetEnabled(bool e) { TyFMCGFX_SetBool("General", "Enabled", e); }
+__attribute__((visibility("default"))) bool TyFMCGFX_IsEnabled() { std::lock_guard<std::mutex> l(g_mx); return g_have && g_shadow.enabled; }
+__attribute__((visibility("default"))) void TyFMCGFX_Reload() { Push({1, "", "", ""}); }
+__attribute__((visibility("default"))) void TyFMCGFX_Save() { Push({2, "", "", ""}); }
+__attribute__((visibility("default"))) void TyFMCGFX_OpenMenu() { UI_RequestOpen(); }
+__attribute__((visibility("default"))) void TyFMCGFX_SetLutFile(const char* folder, const char* file)
 {
-    if (folder) ProperGFX_SetValue("LUT", "Folders", folder);
-    if (file) ProperGFX_SetValue("LUT", "File", file);
+    if (folder) TyFMCGFX_SetValue("LUT", "Folders", folder);
+    if (file) TyFMCGFX_SetValue("LUT", "File", file);
 }
 }
 
-static IProperGFX g_iface = {
-    PROPERGFX_API_VERSION, ProperGFX_GetVersion, ProperGFX_SetValue, ProperGFX_GetValue, ProperGFX_SetFloat, ProperGFX_SetBool,
-    ProperGFX_SetEnabled, ProperGFX_IsEnabled, ProperGFX_Reload, ProperGFX_Save, ProperGFX_OpenMenu, ProperGFX_SetLutFile,
+
+// 1.6.5: the old exported names (mods written for 1.5 - 1.6.4) forward to the new ones
+extern "C" {
+__attribute__((visibility("default"))) const char* ProperGFX_GetVersion() { return TyFMCGFX_GetVersion(); }
+__attribute__((visibility("default"))) bool ProperGFX_SetValue(const char* s, const char* k, const char* v) { return TyFMCGFX_SetValue(s, k, v); }
+__attribute__((visibility("default"))) bool ProperGFX_GetValue(const char* s, const char* k, char* out, int n) { return TyFMCGFX_GetValue(s, k, out, n); }
+__attribute__((visibility("default"))) bool ProperGFX_SetFloat(const char* s, const char* k, float v) { return TyFMCGFX_SetFloat(s, k, v); }
+__attribute__((visibility("default"))) bool ProperGFX_SetBool(const char* s, const char* k, bool v) { return TyFMCGFX_SetBool(s, k, v); }
+__attribute__((visibility("default"))) void ProperGFX_SetEnabled(bool e) { TyFMCGFX_SetEnabled(e); }
+__attribute__((visibility("default"))) bool ProperGFX_IsEnabled() { return TyFMCGFX_IsEnabled(); }
+__attribute__((visibility("default"))) void ProperGFX_Reload() { TyFMCGFX_Reload(); }
+__attribute__((visibility("default"))) void ProperGFX_Save() { TyFMCGFX_Save(); }
+__attribute__((visibility("default"))) void ProperGFX_OpenMenu() { TyFMCGFX_OpenMenu(); }
+__attribute__((visibility("default"))) void ProperGFX_SetLutFile(const char* f, const char* n) { TyFMCGFX_SetLutFile(f, n); }
+}
+
+static ITyFMCGFX g_iface = {
+    TYFMCGFX_API_VERSION, TyFMCGFX_GetVersion, TyFMCGFX_SetValue, TyFMCGFX_GetValue, TyFMCGFX_SetFloat, TyFMCGFX_SetBool,
+    TyFMCGFX_SetEnabled, TyFMCGFX_IsEnabled, TyFMCGFX_Reload, TyFMCGFX_Save, TyFMCGFX_OpenMenu, TyFMCGFX_SetLutFile,
 };
 
 void PSApi_Init(PSSettings* cfg, const char* /*dir*/, const char* iniPath)
@@ -59,7 +75,7 @@ void PSApi_Init(PSSettings* cfg, const char* /*dir*/, const char* iniPath)
     g_cfgp = cfg; g_ini = iniPath ? iniPath : "";
     std::lock_guard<std::mutex> l(g_mx); g_shadow = *cfg; g_have = true;
 }
-IProperGFX* PSApi_Get() { return &g_iface; }
+ITyFMCGFX* PSApi_Get() { return &g_iface; }
 
 void PSApi_Tick()
 {

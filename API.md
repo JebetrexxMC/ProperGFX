@@ -1,18 +1,18 @@
 # TyFMCGFX public API (64-bit, 1.6.0)
 
-Header: [`src64/propergfx_api.h`](src64/propergfx_api.h). Copy it into your mod; nothing else is needed.
+Header: [`src64/tyfmcgfx_api.h`](src64/tyfmcgfx_api.h). Copy it into your mod; nothing else is needed.
 
 ## Getting the API
 ```cpp
 #include <mod/amlmod.h>
 #include <mod/interface.h>
-#include "propergfx_api.h"
+#include "tyfmcgfx_api.h"
 
-IProperGFX* pgfx = nullptr;
+ITyFMCGFX* pgfx = nullptr;
 
 ON_MOD_LOAD()   // or OnAllModsLoaded
 {
-    pgfx = (IProperGFX*)GetInterface("TyFMCGFX");      // registered by libTyFMCGFX64.so at load (the 1.5 name "ProperGFX" still works)
+    pgfx = (ITyFMCGFX*)GetInterface("TyFMCGFX");      // registered by libTyFMCGFX64.so at load (the 1.5 name "ProperGFX" still works)
     if (pgfx && pgfx->apiVersion >= PROPERGFX_API_VERSION)
     {
         pgfx->SetValue("Bloom", "Intensity", "0.6");
@@ -21,7 +21,7 @@ ON_MOD_LOAD()   // or OnAllModsLoaded
     }
 }
 ```
-Without AML interfaces you can use the exported C functions: `dlsym(dlopen("libTyFMCGFX64.so", RTLD_NOLOAD), "ProperGFX_SetValue")`.
+Without AML interfaces you can use the exported C functions: `dlsym(dlopen("libTyFMCGFX64.so", RTLD_NOLOAD), "TyFMCGFX_SetValue")`. The 1.5 - 1.6.4 names (`IProperGFX`, `ProperGFX_*`) are still exported as aliases.
 
 ## Functions
 | Function | What it does |

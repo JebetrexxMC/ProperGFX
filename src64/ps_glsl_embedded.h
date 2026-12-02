@@ -218,20 +218,23 @@ void main(){
 #pragma include "def_common.glsl"
 uniform mediump sampler2D uFocus;   // unit 1: 1x1 focus (auto focus)
 uniform highp vec4 uP;              // x sharp zone (m), y (unused, 1), z near blur, w far blur
-uniform highp vec4 uQ;              // x manual focus distance in metres (0 = auto focus), y aperture (blur scale)
+uniform highp vec4 uQ;              // x manual focus distance in metres (0 = auto focus), y aperture (blur scale), z fade-in 0..1 (1.6.5)
 out vec4 oColor;
 float Dec(vec4 c){ return exp2((c.r * 255.0 * 256.0 + c.g * 255.0) / 65535.0 * 11.0) - 1.0; }
 void main(){
   float f = uQ.x > 0.05 ? uQ.x : Dec(texture(uFocus, vec2(0.5)));
-  f = max(f, 0.3);
   float d = texture(uDepth, vUV).r;
-  float z = d >= 0.99999 ? 3000.0 : max(LinDepth(d), 0.05);
+  // 1.6.5: no focus yet (0) or sky / no geometry -> no blur at all (before: sky counted as 3000 m = strongest blur)
+  if (f < 0.2 || d >= 0.99999) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  f = clamp(f, 0.3, 400.0);
+  float z = max(LinDepth(d), 0.05);
   float zone = uP.x + f * 0.15;                                   // depth of the sharp zone in metres
   float far  = max(z - f - zone, 0.0) / max(z, 0.1);             // 0 .. ~1 for the far field
   float near = max(f - zone * 0.5 - z, 0.0) / max(z, 0.1);       // 0 .. large for close objects
-  float cf = clamp(far  * uP.w * uQ.y * 2.2, 0.0, 1.0);
-  float cn = clamp(near * uP.z * uQ.y * 1.4, 0.0, 1.0);
-  oColor = vec4(max(cf, cn), cn, 0.0, 1.0);
+  float cf = clamp(far  * uP.w * uQ.y * 1.4, 0.0, 1.0);          // 1.6.5: 2.2 -> 1.4 (normal blur, not too much)
+  float cn = clamp(near * uP.z * uQ.y * 0.9, 0.0, 1.0);          // 1.6.5: 1.4 -> 0.9
+  float fade = clamp(uQ.z, 0.0, 1.0);
+  oColor = vec4(max(cf, cn) * fade, cn * fade, 0.0, 1.0);
 }
 )PGFXGLSL" },
   { "fragment/def_common.glsl", R"PGFXGLSL(// TyFMCGFX 1.5.0 deferred screen-space lighting - shared helpers (pasted by "#pragma include", GLSL ES 3.00).
@@ -731,15 +734,20 @@ out vec4 oColor;
 float Dec(vec4 c){ return exp2((c.r * 255.0 * 256.0 + c.g * 255.0) / 65535.0 * 11.0) - 1.0; }
 vec4 Enc(float z){ float v = clamp(log2(z + 1.0) / 11.0, 0.0, 1.0) * 65535.0; float hi = floor(v / 256.0); return vec4(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0); }
 void main(){
+  // 1.6.5: sky / cleared depth (d >= 0.99999) is ignored - right after a restart or rejoin the depth can be empty for a few frames, the
+  // focus then went to 1500 m and the whole screen was blurred. No valid tap: keep the previous focus (0 = "no focus" -> no blur).
   float z = 0.0, ws = 0.0;
   for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
-    float l = min(LinDepth(texture(uDepth, vec2(0.5) + vec2(float(x), float(y)) * 0.04).r), 1500.0);
+    float d = texture(uDepth, vec2(0.5) + vec2(float(x), float(y)) * 0.04).r;
+    if (d >= 0.99999) continue;
+    float l = min(LinDepth(d), 400.0);
     float w = 1.0 / (1.0 + l * 0.02);
     z += l * w; ws += w;
   }
+  float prev = uP.y > 0.5 ? 0.0 : Dec(texture(uPrev, vec2(0.5)));
+  if (ws < 0.001) { oColor = Enc(prev); return; }
   z /= ws;
-  float prev = Dec(texture(uPrev, vec2(0.5)));
-  oColor = Enc(uP.y > 0.5 ? z : mix(prev, z, uP.x));
+  oColor = Enc(prev < 0.2 ? z : mix(prev, z, uP.x));
 }
 )PGFXGLSL" },
   { "fragment/def_fsr.glsl", R"PGFXGLSL(#version 300 es
@@ -932,7 +940,7 @@ vec3 dofBlur(vec2 uv, vec2 px, float m){
 }
 
 vec3 dofDepth(vec3 col, vec2 uv, vec2 px, vec2 res){
-  float rmax = 12.0 * uDofB.y * (res.y / 720.0) * clamp(uDofA.w * 1.25, 0.0, 1.5);   // largest blur radius in pixels
+  float rmax = 8.0 * uDofB.y * (res.y / 720.0) * clamp(uDofA.w * 1.25, 0.0, 1.5);   // largest blur radius in pixels
   vec2 c0 = texture2D(uCoc, uv).rg;
   // near-field dilation: a blurred foreground edge grows over what is behind it
   float nd = c0.g;
