@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.14 - the game's own player / vehicle shadows are back to normal, Dynamic Shadow can be turned off
+* **Broken / flickering CJ and car shadows fixed (both builds)**: the SunShadows module rewrote the game's own shadow vectors (length, width, offset) every frame to follow our clamped sun / moon. That changed the shape of the vehicle and player shadows and made them flicker. SunShadows is removed completely, together with the hook on the game's real-time shadow manager. The game's own shadows are now exactly the same as without the mod. Old `[SunShadows]` ini keys are ignored.
+* **Dynamic Shadow no longer darkens blended draws (32-bit)**: the game's shadow decals, glass and particles are drawn with blending. They no longer get the Dynamic Shadow darkening on top, so the game's shadows keep their normal look.
+* **Dynamic Shadow can be switched off again (both builds)**: the menu toggle, `[DynamicShadow] Enabled = 0` (32-bit) / `[Shadow] Enabled = 0` (64-bit) and the presets work again. Picking a preset no longer turns it back on. When it is off, nothing is captured or drawn, and the game looks as it does without Dynamic Shadow.
+
 ## 1.6.13 - Dynamic Shadow (32-bit), flexible presets, GTA V style look, compatibility check
 * **Shadow module replaced by Dynamic Shadow (32-bit only)**: the old Shadow module, its caster cache and its receiver filter are removed. The new module is `ps_dynshadow.cpp`, and the name is back to "Dynamic Shadow" in the menu, the log and the ini (`[DynamicShadow]`; an old `[Shadow]` or `[DynamicShadows]` section is read automatically). It stays always on: sun by day, moon at night.
 * **Smooth and light for low-end phones**: only the casters the game draws this frame are used, so you no longer get stale, ghost or popping shadows from remembered objects. Casters are drawn nearest first with a budget per preset (`MaxCasters`: Low 900, Medium 1500, High 2500), and casters outside the shadow-map square are skipped. The receiver now uses a smooth bilinear-weighted 4-tap filter for soft, stable edges, at the same cost as the old 4-tap box. The map stays 2048 px.

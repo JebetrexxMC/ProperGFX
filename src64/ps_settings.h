@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.13"
+#define PS_VERSION     "1.6.14"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #define PS_BUTTON_HIDDEN_BELOW 0.06f            // 64-bit: anything below = 0 = invisible (an old 0.05 from the 32-bit range included)
@@ -113,8 +113,6 @@ struct PSSettings
     float enhanceClarity = 0.45f;
     float enhanceDenoise = 0.25f;
     float enhanceRadius = 2.5f;
-    bool  sunShadowsOn = true; float sunShadowLength = 1.f, sunShadowWidth = 1.f; bool sunShadowLowLong = true;   // 1.6.2 [SunShadows]
-    float sunShadowLowMax = 2.f, sunShadowLowWidth = 0.85f;   // 1.6.3: longest stretch at sunrise / sunset, width at that stretch
     float tmStrength = 1.f, tmWhite = 1.f, tmContrast = 1.f, tmSaturation = 1.f;   // 1.6.2 [SimulateHDR] tone-mapping controls
     // 1.6.2 prod80 ports (MIT): [ColorBalance] shadows / midtones / highlights RGB shift, [Technicolor] 3-strip film look
     bool  cbOn = false; float cbS[3] = { -0.10f, 0.0f, 0.12f }, cbM[3] = { 0.f, 0.f, 0.f }, cbH[3] = { 0.10f, 0.03f, -0.08f };
@@ -143,7 +141,6 @@ struct PSSettings
     bool  shadowDebug  = false;      // overlay the shadow map in a corner
     int   sunSource    = 0;          // 0 = Auto (game's time-cycle sun vector, falls back to the light uniform), 1 = time-cycle sun only, 2 = light uniform only
     bool  shadowTimecyc = true;      // shadow strength follows timecyc.dat (the 'Shdw' column) by hour and weather
-    bool  shadowReplaceGame = false; // 1.6.8 [Shadow] ReplaceGameShadows (1.6.9: off - CJ / car shadows stay Rockstar's, turned toward the sun by SunShadows)
     bool  shadowCastVehicles = false; // 1.6.9 [Shadow] CastVehicles: vehicles also cast into the shadow map (off: the game's own car shadow is used)
     bool  shadowGuard  = true;       // crash guard: shadows switch themselves off after a launch that did not survive
     bool  shadowRetry  = false;      // runtime only (menu button): clear the crash guard

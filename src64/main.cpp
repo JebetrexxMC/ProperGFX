@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.13, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.14, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -21,7 +21,6 @@
 #include "ps_shadow.h"
 #include "ps_scene.h"
 #include "ps_log.h"
-#include "ps_sunshadow.h"
 #include "ps_lut.h"
 #include "ps_wind.h"
 #include "ps_sound.h"
@@ -49,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.13, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.14, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -57,7 +56,6 @@ static float* g_pWetRoads = nullptr;
 static float* g_pUnderWater = nullptr;
 static float* g_pVectorToSun = nullptr;    // CVector[16]
 static int*   g_pSunIndex = nullptr;       // CTimeCycle::m_CurrentStoredValue
-static int g_rtSkipped = 0, g_rtPassed = 0;   // 1.6.8 game real-time shadow requests replaced / kept
 static void*  g_pCamera = nullptr;         // &TheCamera
 static float* g_pFov = nullptr;            // CDraw::ms_fFOV
 static float* g_pAspect = nullptr;         // CDraw::ms_fAspectRatio
@@ -182,8 +180,8 @@ static void LogConfig()
 {
     const PSSettings& c = g_cfg;
     PS_FileLog("config: Enabled=%d PostProcessing=%d WorldShaderPatches=%d Quality=%d Look=%d Deferred=%d", (int)c.enabled, (int)c.postFx, (int)c.worldPatch, c.quality, c.look, (int)c.deferredOn);
-    PS_FileLog("config: Shadow Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f Cascades=%d CrashGuard=%d | SunShadows=%d",
-               (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowCascades, (int)c.shadowGuard, (int)c.sunShadowsOn);
+    PS_FileLog("config: Shadow Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f Cascades=%d CrashGuard=%d",
+               (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowCascades, (int)c.shadowGuard);
     PS_FileLog("config: DepthOfField Enabled=%d Mode=%d Strength=%.2f Aperture=%.2f Radius=%.2f FocusDistance=%.1f", (int)c.tiltShift, c.dofMode, c.tiltStrength, c.dofAperture, c.dofRadius, c.dofFocusDist);
     PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d Flags=%d",
                (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex);
@@ -205,9 +203,9 @@ static void PeriodicLog()
                (int)g_cfg.shadows, g_guardTripped ? "SAFE MODE" : (g_guardActive ? "armed" : "ok"), (int)sh.ready, (int)sh.deferred, sh.captured, sh.replayed, sh.rejected,
                sh.rejBlend, sh.rejNoDepthWrite, sh.rejUntagged, sh.rejLod, sh.rejDistance, sh.resolution, sh.fade, sh.cpuMs, sh.note);
     const float el = sh.sunElevation, az = atan2f(sh.sunDir[1], sh.sunDir[0]) * 57.29578f;
-    PS_FileLog("sun: %02d:%02d dir=(%.3f %.3f %.3f) elevation=%.1f deg azimuth=%.1f deg source=%s timecyc Shdw=%d/%d x%.2f | SunShadows applied=%d skipped=%d | game rt shadows replaced=%d kept=%d",
+    PS_FileLog("sun: %02d:%02d dir=(%.3f %.3f %.3f) elevation=%.1f deg azimuth=%.1f deg source=%s timecyc Shdw=%d/%d x%.2f | game shadows: Rockstar original (untouched)",
                g_pClockH ? *g_pClockH : 0, g_pClockM ? *g_pClockM : 0, sh.sunDir[0], sh.sunDir[1], sh.sunDir[2], asinf(fminf(fmaxf(el, -1.f), 1.f)) * 57.29578f, az,
-               sh.sunSource == 1 ? "timecycle" : (sh.sunSource == 2 ? "light uniform" : "none"), sh.timecycRaw, sh.timecycMax, sh.timecycMul, pssun::S().applied, pssun::S().skipped, g_rtSkipped, g_rtPassed);
+               sh.sunSource == 1 ? "timecycle" : (sh.sunSource == 2 ? "light uniform" : "none"), sh.timecycRaw, sh.timecycMax, sh.timecycMul);
     const PSDeferredStats& ds = Deferred_Stats();
     PS_FileLog("deferred: ready=%d passes=%d ao=%d vol=%d composite=%d dof-coc=%d taa=%d note='%s' | dof enabled=%d mode=%d", (int)ds.ready, ds.passes, (int)ds.ao, (int)ds.vol, (int)ds.composite, (int)ds.coc, (int)ds.taa, ds.note, (int)g_cfg.tiltShift, g_cfg.dofMode);
     pswind::Stats& w = pswind::S();
@@ -551,16 +549,6 @@ static void OnSceneEvent(int ev, int arg)
 }
 
 // 1.6.5 [Wind]: render callbacks mark the atomic being drawn; EmuShader::EvaluateRenderFlags adds the wind flag bits (common/ps_wind.h)
-// 1.6.8 [Shadow] ReplaceGameShadows: while our sun shadow map is drawn (day, ready) the game's old real-time
-// shadow request for a ped / car is skipped, so CJ gets ONE shadow from the real sun instead of two that fight (flicker). At night,
-// in interiors or with Shadow off the game's own shadow is used as before.
-DECL_HOOKv(CRealTimeShadowManager_DoShadowThisFrame, void* self, void* phys)
-{
-    const PSShadowStats& sh = Shadow_Stats();
-    if (g_cfg.enabled && g_cfg.shadows && g_cfg.shadowReplaceGame && sh.ready && sh.fade > 0.5f) { ++g_rtSkipped; return; }
-    ++g_rtPassed;
-    CRealTimeShadowManager_DoShadowThisFrame(self, phys);
-}
 
 // 1.6.8 [Wind]: the game keeps no model names at run time, so they are taken while the IDE files load ("id, name, txd, ...")
 DECL_HOOKi(CFileLoader_LoadObject, const char* line) { const int r = CFileLoader_LoadObject(line); pswind::OnIdeLine(line); return r; }
@@ -578,18 +566,6 @@ DECL_HOOKv(CPostEffects_MobileRender)
     CPostEffects_MobileRender();
 }
 
-// 1.6.2 [SunShadows]: game thread, once per frame - the time cycle has just written this frame's shadow vectors
-DECL_HOOKv(CTimeCycle_Update)
-{
-    CTimeCycle_Update();
-    if (g_cfg.enabled && g_cfg.sunShadowsOn && g_pVectorToSun && g_pSunIndex && *g_pSunIndex >= 0 && *g_pSunIndex < 16)
-    {   // 1.6.11: the game's shadows follow the same light as Shadow - sun clamped to MinElevation..MaxElevation, the moon at night
-        pslight::Params lp; lp.minElevDeg = g_cfg.shadowMinElev; lp.maxElevDeg = g_cfg.shadowMaxElev; lp.moonMaxElevDeg = g_cfg.shadowMoonMaxElev; lp.night = g_cfg.shadowNight;
-        const pslight::Result lr = pslight::FromSun(g_pVectorToSun + *g_pSunIndex * 3, lp);
-        if (lr.strength > 0.f) pssun::Apply(g_pVectorToSun, g_pSunIndex, g_cfg.sunShadowLength, g_cfg.sunShadowWidth, g_cfg.sunShadowLowLong, g_cfg.sunShadowLowMax, g_cfg.sunShadowLowWidth, lr.dir);
-        else ++pssun::S().skipped;
-    }
-}
 
 DECL_HOOKv(RenderScene, bool b)
 {
@@ -989,13 +965,6 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     SET_TO(g_pUnderWater,  aml->GetSym(hGame, "_ZN8CWeather14UnderWaternessE"));
     SET_TO(g_pVectorToSun, aml->GetSym(hGame, "_ZN10CTimeCycle13m_VectorToSunE"));
     SET_TO(g_pSunIndex,    aml->GetSym(hGame, "_ZN10CTimeCycle20m_CurrentStoredValueE"));
-    {   // 1.6.2 [SunShadows]
-        static void* s_hG; s_hG = hGame;
-        const bool ok = pssun::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hG, n); });
-        if (ok && g_pVectorToSun && g_pSunIndex && aml->GetSym(hGame, "_ZN10CTimeCycle6UpdateEv")) { HOOKSYM(CTimeCycle_Update, hGame, "_ZN10CTimeCycle6UpdateEv"); }
-        PS_FileLog("SunShadows: %s (%s, proxy %d/6, arrays %d/6)", ok ? "game shadow vectors found - they follow the sun" : "shadow vector symbols not in this game build - off",
-                   pssun::S().mode == 1 ? "ValueProxy" : (pssun::S().mode == 2 ? "float[16] arrays" : "none"), pssun::S().foundProxy, pssun::S().foundDirect);
-    }
     SET_TO(g_pCamera,      aml->GetSym(hGame, "TheCamera"));
     SET_TO(g_pFov,         aml->GetSym(hGame, "_ZN5CDraw7ms_fFOVE"));
     SET_TO(g_pAspect,      aml->GetSym(hGame, "_ZN5CDraw15ms_fAspectRatioE"));
@@ -1072,9 +1041,6 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
             int ide = 0;
             if (aml->GetSym(hGame, kLo)) { HOOKSYM(CFileLoader_LoadObject, hGame, kLo); ++ide; }
             if (aml->GetSym(hGame, kLt)) { HOOKSYM(CFileLoader_LoadTimeObject, hGame, kLt); ++ide; }
-            {   const char* kRt = "_ZN22CRealTimeShadowManager16DoShadowThisFrameEP9CPhysical";
-                if (aml->GetSym(hGame, kRt)) HOOKSYM(CRealTimeShadowManager_DoShadowThisFrame, hGame, kRt);
-                PS_FileLog("shadows: game real-time shadow hook %s (ReplaceGameShadows=%d)", aml->GetSym(hGame, kRt) ? "ok" : "MISSING", (int)g_cfg.shadowReplaceGame); }
             PS_FileLog("wind: model names from the IDE loader %s (%d/2 hooked), key fallback %d keys", ide ? "ON" : "MISSING", ide, (int)pswind::G().keyKind.size());
         }
         const char* kEval = "_ZN9EmuShader19EvaluateRenderFlagsEv";

@@ -103,3 +103,8 @@ The shadow section is now `[DynamicShadow]`. An existing `[Shadow]` or `[Dynamic
 | General | Look | 0 | New value `GTA V style` (index 8). |
 
 `Enabled = 0` is still ignored, because Dynamic Shadow is always on. The 64-bit build keeps `[Shadow]`.
+
+## Changed in 1.6.14
+
+* `[SunShadows]` is removed. The game's own CJ / car / object shadows are not changed any more, and the old keys are ignored.
+* `[DynamicShadow] Enabled` (32-bit) and `[Shadow] Enabled` (64-bit) work again: `0` turns the shadow off. The presets do not change it.

@@ -23,7 +23,7 @@ float g_C[4] = { 0, 0, 0, 0 };
 float g_LVP[16] = {0}; float g_SH[4] = {0, 0, 0, 0};     // shadow receiver uniforms (zero = shadows off)
 unsigned g_gen = 1, g_frame = 1, g_bindFrame = 0;
 
-struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1; unsigned gen = 0; };
+struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1; unsigned gen = 0; bool shZero = false; };
 std::unordered_map<GLuint, ProgInfo> g_progs;
 
 bool Replace(std::string& s, const char* from, const std::string& to)
@@ -347,7 +347,10 @@ void World_OnShaderSelected()
         glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, Shadow_Texture()); glActiveTexture((GLenum)prevUnit);
         g_bindFrame = g_frame;
     }
-    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen) return;      // same shader, nothing changed: skip the map lookup
+    // 1.6.14: blended draws (the game's own CJ / car / object shadow decals, glass, particles) never receive Dynamic Shadow - darkening
+    //   them a second time changed the look of the game's shadows and made them flicker as the map moved
+    const bool blend = g_SH[0] > 0.f && glIsEnabled(GL_BLEND);
+    if (!blend && (GLuint)prog == g_lastProg && g_lastGen == g_gen) return;      // same shader, nothing changed: skip the map lookup
     auto it = g_progs.find((GLuint)prog);
     if (it == g_progs.end())
     {
@@ -360,7 +363,23 @@ void World_OnShaderSelected()
         it = g_progs.emplace((GLuint)prog, pi).first;
     }
     ProgInfo& pi = it->second;
+    if (blend)
+    {
+        if (pi.locSh >= 0 && (!pi.shZero || pi.gen != g_gen)) { static const float kZero[4] = { 0, 0, 0, 0 }; glUniform4fv(pi.locSh, 1, kZero); pi.shZero = true; }
+        if (pi.gen != g_gen)
+        {
+            if (pi.locA >= 0) glUniform4fv(pi.locA, 1, g_A);
+            if (pi.locB >= 0) glUniform4fv(pi.locB, 1, g_B);
+            if (pi.locC >= 0) glUniform4fv(pi.locC, 1, g_C);
+            if (pi.locLVP >= 0) glUniformMatrix4fv(pi.locLVP, 1, GL_FALSE, g_LVP);
+            if (pi.locMap >= 0) glUniform1i(pi.locMap, 3);
+            pi.gen = g_gen;
+        }
+        g_lastProg = 0;                                                  // the next opaque draw re-uploads the real values
+        return;
+    }
     g_lastProg = (GLuint)prog; g_lastGen = g_gen;
+    if (pi.shZero && pi.locSh >= 0) { glUniform4fv(pi.locSh, 1, g_SH); pi.shZero = false; }
     if (pi.gen == g_gen) return;
     if (pi.locA >= 0) glUniform4fv(pi.locA, 1, g_A);
     if (pi.locB >= 0) glUniform4fv(pi.locB, 1, g_B);

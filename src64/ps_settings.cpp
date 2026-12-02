@@ -37,7 +37,6 @@ static const Field kFields[] = {
     E("General", "Quality", quality, PS_QualityNames, 5) E("General", "Look", look, PS_LookNames, 8)
     B("General", "AdaptiveQuality", adaptive) I("General", "TargetFPS", targetFps) E("General", "TimeOfDay", timeOfDay, PS_TimeNames, 3)
     B("SimulateHDR", "Enabled", hdr) E("SimulateHDR", "Tonemapper", tonemap, PS_TonemapNames, 6)
-    B("SunShadows", "Enabled", sunShadowsOn) F("SunShadows", "Length", sunShadowLength) F("SunShadows", "Width", sunShadowWidth) B("SunShadows", "LongAtLowSun", sunShadowLowLong) F("SunShadows", "LowSunMaxLength", sunShadowLowMax) F("SunShadows", "LowSunWidth", sunShadowLowWidth)
     F("SimulateHDR", "ToneStrength", tmStrength) F("SimulateHDR", "WhitePoint", tmWhite) F("SimulateHDR", "ToneContrast", tmContrast) F("SimulateHDR", "ToneSaturation", tmSaturation)
     D("SimulateHDR", "Amount", hdrAmount) D("SimulateHDR", "Exposure", exposure)
     B("AutoExposure", "Enabled", autoExp) F("AutoExposure", "Bias", autoBias) F("AutoExposure", "Range", autoRange) F("AutoExposure", "Speed", autoSpeed)
@@ -135,7 +134,6 @@ static inline void clampDN(DN& d, float a, float b) { d.day = clampf(d.day, a, b
 
 static void Sanitize(PSSettings& s)
 {
-    s.shadows = true;   // 1.6.11: Shadow is always on - `[Shadow] Enabled = 0` is ignored
     s.tonemap = s.tonemap < 0 ? 0 : (s.tonemap > 5 ? 5 : s.tonemap);
     s.quality = s.quality < 0 ? 0 : (s.quality > 4 ? 4 : s.quality);
     s.aoMode = (s.aoMode < 0 || s.aoMode > 2) ? AO_HBAO : s.aoMode;
@@ -154,8 +152,6 @@ static void Sanitize(PSSettings& s)
     s.dofBokeh = clampf(s.dofBokeh, 0.f, 2.f); s.dofRadius = clampf(s.dofRadius, 0.3f, 3.f);
     s.detailStrength = clampf(s.detailStrength, 0.f, 1.5f); s.detailRelief = clampf(s.detailRelief, 0.f, 1.5f);
     s.enhanceClarity = clampf(s.enhanceClarity, 0.f, 1.5f); s.enhanceDenoise = clampf(s.enhanceDenoise, 0.f, 1.f); s.enhanceRadius = clampf(s.enhanceRadius, 1.f, 5.f);
-    s.sunShadowLength = clampf(s.sunShadowLength, 0.5f, 2.5f); s.sunShadowWidth = clampf(s.sunShadowWidth, 0.5f, 2.f);
-    s.sunShadowLowMax = clampf(s.sunShadowLowMax, 1.f, 3.f); s.sunShadowLowWidth = clampf(s.sunShadowLowWidth, 0.5f, 1.2f);
     s.tmStrength = clampf(s.tmStrength, 0.f, 1.f); s.tmWhite = clampf(s.tmWhite, 0.5f, 8.f); s.tmContrast = clampf(s.tmContrast, 0.6f, 1.6f); s.tmSaturation = clampf(s.tmSaturation, 0.f, 2.f);
     for (int i = 0; i < 3; ++i) { s.cbS[i] = clampf(s.cbS[i], -1.f, 1.f); s.cbM[i] = clampf(s.cbM[i], -1.f, 1.f); s.cbH[i] = clampf(s.cbH[i], -1.f, 1.f); }
     s.techStrength = clampf(s.techStrength, 0.f, 1.f); s.techColor = clampf(s.techColor, 0.f, 1.f); s.techBright = clampf(s.techBright, 0.5f, 1.5f); s.techSat = clampf(s.techSat, 0.f, 1.5f);
@@ -312,13 +308,11 @@ void PS_ApplyQuality(PSSettings& s, int q)
     {
         case Q_LOW:
             s.autoExp = false; s.bloom = false; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = false;
-            s.shadows = true;                       // 1.6.11: Low keeps Shadow (always on); no no bloom, no sun rays, no deferred lighting
             s.fxaaStrength = 0.7f; s.shadowRes = 2; s.shadowEvery = 6; s.shadowDist = 50.f;
             s.deferredOn = false; s.taaOn = false; s.fsrOn = false;
             s.dynLightsOn = false; s.beamsOn = false; s.glareOn = false; s.wetStreaksOn = false; s.moonShadows = false; s.moonRaysOn = false; s.starsOn = false; s.carRainOn = false; break;
         case Q_MEDIUM:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = false; s.cas = true; s.vignette = true;
-            s.shadows = true;                       // Medium: shadows + bloom + sun rays + half-res AO / fog for mid-range phones
             s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 4; s.shadowDist = 60.f; s.shadowMaskHalf = true;
             s.shadowPcss = false; s.shadowBlurOn = true; s.shadowCascades = 2;
             s.deferredOn = true; s.deferredHalf = true; s.aoOn = true; s.aoMode = AO_SSAO; s.skylightOn = true; s.ambientOn = true;
@@ -328,7 +322,6 @@ void PS_ApplyQuality(PSSettings& s, int q)
             s.moonRaysOn = false; s.starsOn = true; s.cityGlowOn = true; s.carRainOn = true; s.carRainQuality = 0; s.giQuality = 0; s.aoMultiBounce = false; break;
         case Q_HIGH:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = true; s.cas = true; s.vignette = true;
-            s.shadows = true;                       // High: everything, bigger shadow map, updated more often
             s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 2; s.shadowDist = 100.f; s.shadowMaskHalf = false;
             s.shadowPcss = true; s.shadowBlurOn = true; s.shadowCascades = 2;
             s.deferredOn = true; s.deferredHalf = true; s.aoOn = true; s.aoMode = AO_HBAO; s.skylightOn = true; s.ambientOn = true;
@@ -338,7 +331,6 @@ void PS_ApplyQuality(PSSettings& s, int q)
             s.moonRaysOn = true; s.starsOn = true; s.cityGlowOn = true; s.carRainOn = true; s.carRainQuality = 1; s.giQuality = 1; s.aoMultiBounce = true; break;
         case Q_ULTRA:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = true; s.cas = true; s.vignette = true;
-            s.shadows = true;                       // Ultra: 4 cascades, PCSS, full-res SSGI, volumetric clouds, PBR sky, TAA
             s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 1; s.shadowDist = 140.f; s.shadowMaskHalf = false;
             s.shadowPcss = true; s.shadowBlurOn = true; s.shadowCascades = 4;
             s.deferredOn = true; s.deferredHalf = false; s.aoOn = true; s.aoMode = AO_SSGI; s.skylightOn = true; s.ambientOn = true;

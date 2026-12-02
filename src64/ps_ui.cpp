@@ -530,19 +530,8 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Follows the game's wind (CWeather::Wind / WindDir): calm days barely move, storms bend the trees. Turning Trees / Plants / Flags off works live; Enabled needs WorldShaderPatches.");
         FeatureEnd();
     }
-    if (FeatureBegin("SunShadows - the game's own shadows follow the sun", &s.sunShadowsOn))
-    {
-        SliderF("Length", &s.sunShadowLength, 0.5f, 2.5f);
-        SliderF("Width", &s.sunShadowWidth, 0.5f, 2.f);
-        Check("Long shadows at sunrise / sunset", &s.sunShadowLowLong);
-        if (s.sunShadowLowLong) { SliderF("Low sun: max length", &s.sunShadowLowMax, 1.f, 3.f); SliderF("Low sun: width", &s.sunShadowLowWidth, 0.5f, 1.2f); }
-        Note("Turns the classic ped / car / object shadows toward the real sun position (CTimeCycle). Works on every GPU, also next to Shadow.");
-        FeatureEnd();
-    }
     const bool shPrev = s.shadows;
-    s.shadows = true;   // 1.6.11: Shadow is always on (the ini / menu / Low preset used to switch it off: "on=0" in the log)
-    const bool shOpen = FeatureBegin("Shadow - sun / moon shadows (always on)", &s.shadows);
-    s.shadows = true;
+    const bool shOpen = FeatureBegin("Shadow - sun / moon shadows (on / off)", &s.shadows);
     if (!shPrev && s.shadows) s.shadowRetry = true;      // switching shadows on also clears safe mode
     if (shOpen)
     {

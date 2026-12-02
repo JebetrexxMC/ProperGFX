@@ -33,7 +33,6 @@ static const Field kFields[] = {
     E("General", "Quality", quality, PS_QualityNames, 4) E("General", "Look", look, PS_LookNames, 9)
     B("General", "AdaptiveQuality", adaptive) I("General", "TargetFPS", targetFps) E("General", "TimeOfDay", timeOfDay, PS_TimeNames, 3)
     B("SimulateHDR", "Enabled", hdr) E("SimulateHDR", "Tonemapper", tonemap, PS_TonemapNames, 6)
-    B("SunShadows", "Enabled", sunShadowsOn) F("SunShadows", "Length", sunShadowLength) F("SunShadows", "Width", sunShadowWidth) B("SunShadows", "LongAtLowSun", sunShadowLowLong) F("SunShadows", "LowSunMaxLength", sunShadowLowMax) F("SunShadows", "LowSunWidth", sunShadowLowWidth)
     F("SimulateHDR", "ToneStrength", tmStrength) F("SimulateHDR", "WhitePoint", tmWhite) F("SimulateHDR", "ToneContrast", tmContrast) F("SimulateHDR", "ToneSaturation", tmSaturation)
     D("SimulateHDR", "Amount", hdrAmount) D("SimulateHDR", "Exposure", exposure)
     B("AutoExposure", "Enabled", autoExp) F("AutoExposure", "Bias", autoBias) F("AutoExposure", "Range", autoRange) F("AutoExposure", "Speed", autoSpeed)
@@ -90,15 +89,12 @@ static inline void clampDN(DN& d, float a, float b) { d.day = clampf(d.day, a, b
 
 static void Sanitize(PSSettings& s)
 {
-    s.shadows = true;   // 1.6.11: Shadow is always on - `[Shadow] Enabled = 0` is ignored
     s.tonemap = s.tonemap < 0 ? 0 : (s.tonemap > 5 ? 5 : s.tonemap);
     s.quality = s.quality < 0 ? 0 : (s.quality > 3 ? 3 : s.quality);
     s.dofMode = (s.dofMode < 0 || s.dofMode > 2) ? 2 : s.dofMode; s.dofFocusDist = clampf(s.dofFocusDist, 0.f, 500.f); s.dofAperture = clampf(s.dofAperture, 0.2f, 3.f);
     s.dofBokeh = clampf(s.dofBokeh, 0.f, 2.f); s.dofRadius = clampf(s.dofRadius, 0.3f, 3.f);
     s.detailStrength = clampf(s.detailStrength, 0.f, 1.5f); s.detailRelief = clampf(s.detailRelief, 0.f, 1.5f);
     s.enhanceClarity = clampf(s.enhanceClarity, 0.f, 1.5f); s.enhanceDenoise = clampf(s.enhanceDenoise, 0.f, 1.f); s.enhanceRadius = clampf(s.enhanceRadius, 1.f, 5.f);
-    s.sunShadowLength = clampf(s.sunShadowLength, 0.5f, 2.5f); s.sunShadowWidth = clampf(s.sunShadowWidth, 0.5f, 2.f);
-    s.sunShadowLowMax = clampf(s.sunShadowLowMax, 1.f, 3.f); s.sunShadowLowWidth = clampf(s.sunShadowLowWidth, 0.5f, 1.2f);
     s.tmStrength = clampf(s.tmStrength, 0.f, 1.f); s.tmWhite = clampf(s.tmWhite, 0.5f, 8.f); s.tmContrast = clampf(s.tmContrast, 0.6f, 1.6f); s.tmSaturation = clampf(s.tmSaturation, 0.f, 2.f);
     for (int i = 0; i < 3; ++i) { s.cbS[i] = clampf(s.cbS[i], -1.f, 1.f); s.cbM[i] = clampf(s.cbM[i], -1.f, 1.f); s.cbH[i] = clampf(s.cbH[i], -1.f, 1.f); }
     s.techStrength = clampf(s.techStrength, 0.f, 1.f); s.techColor = clampf(s.techColor, 0.f, 1.f); s.techBright = clampf(s.techBright, 0.5f, 1.5f); s.techSat = clampf(s.techSat, 0.f, 1.5f);
@@ -245,15 +241,13 @@ void PS_ApplyQuality(PSSettings& s, int q)
             // 1.6.13: Low still looks good - tonemap, colour grading, FXAA, a light bloom, vignette and Dynamic Shadow stay on; only the
             //   costly passes (auto exposure, sun rays, lens flare, sharpening) are off
             s.autoExp = false; s.bloom = true; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = true;
-            s.shadows = true; s.bloomIntensity = DN(0.30f, 0.40f); s.bloomRadius = 0.9f;
+             s.bloomIntensity = DN(0.30f, 0.40f); s.bloomRadius = 0.9f;
             s.fxaaStrength = 0.75f; s.shadowRes = 2; s.shadowEvery = 3; s.shadowDist = 45.f; s.shadowCasters = 900; break;
         case Q_MEDIUM:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = false; s.cas = true; s.vignette = true;
-            s.shadows = true;                       // Medium: shadows + bloom + sun rays for mid-range phones
             s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 2; s.shadowDist = 60.f; s.shadowCasters = 1500; break;
         case Q_HIGH:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = true; s.cas = true; s.vignette = true;
-            s.shadows = true;                       // High: everything, bigger shadow map, updated more often
             s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 1; s.shadowDist = 80.f; s.shadowCasters = 2500; break;
     }
     ++g_worldGen;
