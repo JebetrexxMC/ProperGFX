@@ -20,7 +20,7 @@ const int   kMaxCache = 8000;
 #endif
 const float kDepthRange = 220.f;              // half-extent of the light frustum along the sun direction (metres)
 
-struct PInfo { GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1; bool discard = false, srcKnown = false; };
+struct PInfo { GLint env = -1; GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1; bool discard = false, srcKnown = false; };
 struct Attr  { GLint size = 0, type = 0, norm = 0, stride = 0; uintptr_t ptr = 0; GLuint vbo = 0; };
 struct VAttr { Attr pos, uv; bool ok = false; };
 // 1.4.6: alphaRef = alpha-test threshold (0 = solid), *Gen = buffer generation at capture (bumped by the game's glBufferData / SubData / Delete)
@@ -175,6 +175,7 @@ PInfo& GetProg(GLuint prog)
     PInfo pi;
     pi.obj = glGetUniformLocation(prog, "ObjMatrix");
     pi.bones = glGetUniformLocation(prog, "Bones");
+    pi.env = glGetUniformLocation(prog, "EnvMapCoefficient");     // 1.6.9: vehicle paint shader
     pi.cam = glGetUniformLocation(prog, "CameraPosition");
     pi.dir = glGetUniformLocation(prog, "DirLightDirection");
     pi.aPos = glGetAttribLocation(prog, "Position");
@@ -515,7 +516,7 @@ void Shadow_BuildLightMatrix(const float sunDir[3], const float center[3], float
 void Shadow_Configure(const PSSettings& s, int level)
 {
     G.s = s; G.level = level;
-    G.enabled = s.enabled && s.shadows && level < 3 && !G.failed && !G.noHighp;
+    G.enabled = s.enabled && s.shadows && !G.failed && !G.noHighp;     // 1.6.9: adaptive quality never pauses Shadow (level 3 froze it at night -> no shadows at sunrise)
     G.depthWanted = s.enabled && s.postFx && s.tiltShift && s.dofMode == 2 && s.tiltStrength > 0.01f && level < 3 && !G.depthFailed;
     G.stats.enabled = G.enabled;
 }
@@ -562,6 +563,9 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     if (!prog) { ++G.stats.rejected; ++G.stats.rejNoProgram; return; }
     PInfo& pi = GetProg((GLuint)prog);
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
+    // 1.6.9: peds (skinned, above) and vehicles already get Rockstar's own shadow, which SunShadows turns toward the sun -
+    //   Shadow casts the world: buildings, houses, palm trees and all trees, fences, poles, props.
+    if (pi.env >= 0 && !G.s.shadowCastVehicles) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome etc. do not write depth
     // 1.4.6: alpha test like the game (RQ_Command_rqSetAlphaTest state or a discarding shader). Tree leaves are blended + alpha-tested:
@@ -646,22 +650,9 @@ void Shadow_EndFrame()
     bool sh = false;
     if (G.enabled)
     {
-        int every = G.s.shadowEvery * (G.level >= 2 ? 2 : 1);
-        if (every < 1) every = 1;
-        // 1.6.8 CJ flicker fix: with UpdateEvery = 6 the map kept CJ (and cars) where they were up to 6 frames ago, so a moving CJ was
-        // darkened by his own old shadow and the shadow jumped after him. While the camera moves (> 4 cm per frame) the map is redrawn
-        // every frame (every 2nd at adaptive level 2+); standing still uses UpdateEvery again.
-        static float s_lastCam[3] = { 0, 0, 0 }; static uint32_t s_lastMap = 0;
-        bool moving = false;
-        if (s_camHave)
-        {
-            const float dx = s_camNow[0] - s_lastCam[0], dy = s_camNow[1] - s_lastCam[1], dz = s_camNow[2] - s_lastCam[2];
-            moving = dx * dx + dy * dy + dz * dz > 0.0016f;
-            memcpy(s_lastCam, s_camNow, sizeof(s_lastCam));
-        }
-        const uint32_t moveEvery = G.level >= 2 ? 2u : 1u;
-        sh = (G.frame % (uint32_t)every) == 0 || (moving && G.frame - s_lastMap >= moveEvery);
-        if (sh) s_lastMap = G.frame;
+        // 1.6.9: the shadow map is redrawn EVERY frame (no UpdateEvery skipping, no adaptive skipping): a map kept from older frames
+        // left CJ / moving objects under their own old shadow = flicker.
+        sh = true;
     }
     G.shadowFrame = sh;
     G.capturing = sh || G.depthWanted;          // 1.6.1: the real DoF needs this frame's world draws every frame

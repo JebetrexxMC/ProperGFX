@@ -1,11 +1,11 @@
-// TyFMCGFX 1.6.6 - live log in the mod menu (Status > Live log) and an optional on-screen wind / clouds status.
-// Lets the player check on the phone, while playing, whether wind and clouds are active - the same lines that go to
+// TyFMCGFX 1.6.6 - live log in the mod menu (Status > Live log) and an optional on-screen wind / shadow status.
+// Lets the player check on the phone, while playing, whether wind and Shadow are active - the same lines that go to
 // files/TyFMCGFX/tyfmcgfx_log.txt, plus live counters. Header-only (build.sh compiles src*/ only).
 #pragma once
 #include "imgui.h"
 #include "ps_log.h"
 #include "ps_wind.h"
-#include "ps_clouds.h"
+#include "ps_shadow.h"      // per build (src32 / src64)
 #include <stdio.h>
 #include <string.h>
 #include <float.h>
@@ -27,27 +27,25 @@ inline void WindLine(bool enabled, char* out, int n, ImVec4* col)
              w.wind, w.rain, w.amp, w.models[1], w.models[2], w.models[3], w.patched, w.trunkVariants, w.failed ? "  FAILED SOME" : "");
     *col = (models > 0 && w.patched > 0) ? kOk : kWarn;   // hooked but nothing drawn with wind yet (still loading / no vegetation near)
 }
-inline void CloudLine(bool enabled, char* out, int n, ImVec4* col)
-{
-    const psclouds::Stats& c = psclouds::S();
-    if (!enabled)            { snprintf(out, n, "Clouds: off (Enabled = 0)"); *col = kWarn; return; }
-    if (!c.hooked)           { snprintf(out, n, "Clouds: NOT ACTIVE - %s", c.note[0] ? c.note : (c.symbols ? "render queue not ready" : "game symbols missing")); *col = kBad; return; }
-    if (c.failed)            { snprintf(out, n, "Clouds: FAILED - %s", c.note[0] ? c.note : "shader / target could not be created on this GPU"); *col = kBad; return; }
-    snprintf(out, n, "Clouds: %s  drawn %u / posted %u  skipped %u", c.ready ? "ON" : "waiting for the first sky", c.drawn, c.posted, c.skipped);
-    *col = c.drawn > 0 ? kOk : kWarn;
+inline void ShadowLine(bool enabled, char* out, int n, ImVec4* col)
+{   // 1.6.9: the cloud module is gone - the second line is the real sun Shadow
+    const PSShadowStats& h = Shadow_Stats();
+    if (!enabled)            { snprintf(out, n, "Shadow: off (Enabled = 0)"); *col = kWarn; return; }
+    if (h.ready && h.fade > 0.01f) { snprintf(out, n, "Shadow: ON  every frame  |  casters %d  map %d px  strength %.0f%%", h.replayed, h.resolution, h.fade * 100.f); *col = kOk; return; }
+    snprintf(out, n, "Shadow: waiting - %s", h.note[0] ? h.note : "first frame"); *col = kWarn;
 }
 
 // Status page section
-inline void DrawPanel(bool windOn, bool cloudsOn, bool* overlay, float fontPx)
+inline void DrawPanel(bool windOn, bool shadowOn, bool* overlay, float fontPx)
 {
     char buf[640]; ImVec4 col;
     WindLine(windOn, buf, sizeof(buf), &col);  ImGui::PushStyleColor(ImGuiCol_Text, col); ImGui::TextWrapped("%s", buf); ImGui::PopStyleColor();
-    CloudLine(cloudsOn, buf, sizeof(buf), &col); ImGui::PushStyleColor(ImGuiCol_Text, col); ImGui::TextWrapped("%s", buf); ImGui::PopStyleColor();
-    if (overlay && ImGui::Checkbox("Show wind / clouds status on screen", overlay)) {}
+    ShadowLine(shadowOn, buf, sizeof(buf), &col); ImGui::PushStyleColor(ImGuiCol_Text, col); ImGui::TextWrapped("%s", buf); ImGui::PopStyleColor();
+    if (overlay && ImGui::Checkbox("Show wind / shadow status on screen", overlay)) {}
     ImGui::Spacing();
 
-    static int filter = 1;   // 0 all, 1 wind + clouds, 2 status lines only
-    static const char* kF[] = { "All lines", "Wind and clouds", "Status lines only" };
+    static int filter = 1;   // 0 all, 1 wind + shadows, 2 status lines only
+    static const char* kF[] = { "All lines", "Wind and shadows", "Status lines only" };
     ImGui::SetNextItemWidth(fontPx * 12.f);
     ImGui::Combo("##logfilter", &filter, kF, 3);
     ImGui::SameLine(); ImGui::TextDisabled("same lines as tyfmcgfx_log.txt");
@@ -57,7 +55,7 @@ inline void DrawPanel(bool windOn, bool cloudsOn, bool* overlay, float fontPx)
     ImGui::BeginChild("##livelog", ImVec2(0, fontPx * 14.f), true, ImGuiWindowFlags_HorizontalScrollbar);
     if (filter == 2)
     {
-        static const char* kName[PS_LOGSLOT_COUNT] = { "WIND", "CLOUDS", "SHADOWS", "SUN", "DEPTH OF FIELD" };
+        static const char* kName[PS_LOGSLOT_COUNT] = { "WIND", "(unused)", "SHADOWS", "SUN", "DEPTH OF FIELD" };
         for (int i = 0; i < PS_LOGSLOT_COUNT; ++i)
         {
             ImGui::TextDisabled("%s", kName[i]);
@@ -71,7 +69,7 @@ inline void DrawPanel(bool windOn, bool cloudsOn, bool* overlay, float fontPx)
         for (int k = 0; k < m.count; ++k)
         {
             const char* ln = m.ring[(first + k) % PS_LOGMEM_LINES];
-            if (filter == 1) { const char* body = strchr(ln, ']'); body = body ? body + 2 : ln; if (strncmp(body, "wind", 4) && strncmp(body, "clouds", 6)) continue; }
+            if (filter == 1) { const char* body = strchr(ln, ']'); body = body ? body + 2 : ln; if (strncmp(body, "wind", 4) && strncmp(body, "shadows", 7) && strncmp(body, "sun:", 4)) continue; }
             const char* body = strchr(ln, ']'); body = body ? body + 2 : ln;
             const bool bad = strstr(body, "MISSING") || strstr(body, "FAILED") || strstr(body, "failed") || strstr(body, "disabled") || strstr(body, "OFF");
             if (bad) ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
@@ -79,7 +77,7 @@ inline void DrawPanel(bool windOn, bool cloudsOn, bool* overlay, float fontPx)
             if (bad) ImGui::PopStyleColor();
             ++shown;
         }
-        if (!shown) ImGui::TextDisabled(filter == 1 ? "(no wind / clouds lines yet)" : "(empty)");
+        if (!shown) ImGui::TextDisabled(filter == 1 ? "(no wind / shadow lines yet)" : "(empty)");
         static unsigned lastGen = 0;
         if (m.gen != lastGen) { lastGen = m.gen; ImGui::SetScrollHereY(1.f); }
     }
@@ -87,11 +85,11 @@ inline void DrawPanel(bool windOn, bool cloudsOn, bool* overlay, float fontPx)
 }
 
 // small on-screen status (top-left), drawn over the game while playing
-inline void DrawOverlay(bool windOn, bool cloudsOn, int W, int H, float fontPx)
+inline void DrawOverlay(bool windOn, bool shadowOn, int W, int H, float fontPx)
 {
     (void)H;
     char a[640], b[640]; ImVec4 ca, cb;
-    WindLine(windOn, a, sizeof(a), &ca); CloudLine(cloudsOn, b, sizeof(b), &cb);
+    WindLine(windOn, a, sizeof(a), &ca); ShadowLine(shadowOn, b, sizeof(b), &cb);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = ImGui::GetFont();
     const float fs = fontPx * 0.70f, pad = fs * 0.4f, wrap = W * 0.62f;

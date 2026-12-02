@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.8, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.9, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -22,7 +22,7 @@
 #include "ps_sunshadow.h"
 #include "ps_lut.h"
 #include "ps_wind.h"
-#include "ps_clouds.h"
+#include "ps_sound.h"
 #include "ps_runlog.h"
 #include "sautils/isautils.h"
 #include <dirent.h>
@@ -44,7 +44,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.8, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.9, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -138,8 +138,8 @@ static void LogConfig()
     PS_FileLog("config: Shadow Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f UpdateEvery=%d CrashGuard=%d | SunShadows=%d",
                (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowEvery, (int)c.shadowGuard, (int)c.sunShadowsOn);
     PS_FileLog("config: DepthOfField Enabled=%d Mode=%d Strength=%.2f Aperture=%.2f Radius=%.2f FocusDistance=%.1f", (int)c.tiltShift, c.dofMode, c.tiltStrength, c.dofAperture, c.dofRadius, c.dofFocusDist);
-    PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d FlagsAndCables=%d | Clouds Enabled=%d Opacity=%.2f Quality=%d Coverage=%.2f",
-               (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex, (int)c.skyCloudsOn, c.skyCloudOpacity, c.skyCloudQuality, c.skyCloudCoverage);
+    PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d FlagsAndCables=%d",
+               (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex);
 }
 static void LogHooks(void* hGame)
 {
@@ -169,8 +169,6 @@ static void PeriodicLog()
     PS_FileLog("wind: hooked=%d wind=%.2f rain=%.2f amplitude=%.3f m dir=(%.2f %.2f) models tree=%d plant=%d flex=%d none=%d | draws/5s tree=%d plant=%d flex=%d | shaders patched=%d (rigid trunk %d) programs=%d failed=%d | names: IDE %d, by name %d, by key %d",
                (int)w.hooked, w.wind, w.rain, w.amp, w.dirX, w.dirY, w.models[1], w.models[2], w.models[3], w.models[0], w.draws[1], w.draws[2], w.draws[3], w.patched, w.trunkVariants, w.programs, w.failed, w.idsNamed, w.byName, w.byKey);
     w.draws[0] = w.draws[1] = w.draws[2] = w.draws[3] = 0;
-    psclouds::Stats& c = psclouds::S();
-    PS_FileLog("clouds: hooked=%d posted=%u drawn=%u skipped=%u failed=%d | render queue posted=%u ran=%u", (int)c.hooked, c.posted, c.drawn, c.skipped, (int)c.failed, RQ32_Stats().posted, RQ32_Stats().ran);
 }
 
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
@@ -180,7 +178,7 @@ static void OnFrame()
     if (ctx == EGL_NO_CONTEXT) return;
     if (ctx != g_ctx)
     {
-        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); pswind::ClearPrograms(); psclouds::ContextLost(); }
+        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); pswind::ClearPrograms(); }
         g_ctx = ctx;
         PSGLState::InitCaps();
         g_initDone = false;
@@ -211,8 +209,6 @@ static void OnFrame()
         pswind::SetCfg(wc);
         const bool paused = (g_pUserPause && *g_pUserPause) || (g_pCodePause && *g_pCodePause);
         pswind::Update(dt, paused || !g_inGame);
-        psclouds::Cfg cc; cc.on = g_cfg.enabled && g_cfg.skyCloudsOn; cc.opacity = g_cfg.skyCloudOpacity; cc.coverage = g_cfg.skyCloudCoverage; cc.speed = g_cfg.skyCloudSpeed; cc.quality = g_cfg.skyCloudQuality;
-        psclouds::SetCfg(cc);
     }
     // time of day -> live Day/Night values
     float nf = (g_pClockH && g_pClockM && *g_pClockH < 24 && *g_pClockM < 60) ? PS_NightFactor(*g_pClockH, *g_pClockM) : 0.f;
@@ -380,7 +376,6 @@ static void OnRqEvent(int ev)
 {
     if (g_ctx == EGL_NO_CONTEXT || eglGetCurrentContext() != g_ctx) return;
     if (ev == PSRQ_AFTER_SCENE) { g_sceneThisFrame = true; return; }
-    if (ev == PSRQ_CLOUDS) { if (g_inGame) { psclouds::Render(); World_OnShaderSelected(); } return; }
     if (ev != PSRQ_POST || !g_sceneThisFrame || g_fxThisFrame) return;          // menus / loading screens: no world this frame
     if (!(g_inGame && g_cfg.enabled && g_cfg.postFx && !FX_Failed())) return;
     PSGLState gs; gs.Save();
@@ -408,29 +403,6 @@ DECL_HOOKv(CPostEffects_MobileRender)
 {
     RQ32_Post(PSRQ_POST);
     CPostEffects_MobileRender();
-}
-
-// 1.6.5 [Clouds]: game thread. The sky gradient was just recorded; our command follows it in the render queue -> clouds over the sky,
-// under everything the world draws afterwards.
-DECL_HOOKv(CClouds_RenderBackground, short tr, short tg, short tb, short br, short bg, short bb, short a7, short a8)
-{
-    CClouds_RenderBackground(tr, tg, tb, br, bg, bb, a7, a8);
-    static auto last = std::chrono::steady_clock::now();
-    const auto now = std::chrono::steady_clock::now(); const float d = std::chrono::duration<float>(now - last).count(); last = now;
-    const short sky[6] = { tr, tg, tb, br, bg, bb };
-    if (g_cfg.enabled && g_cfg.skyCloudsOn && psclouds::Snapshot(sky, d))
-    { if (RQ32_Post(PSRQ_CLOUDS)) ++psclouds::S().posted; }
-}
-
-// 1.6.8 [Clouds]: the 2.00 game has no CClouds::RenderBackground(short x8) export ("RenderBackground 0x0" in the log). Fallback:
-// CClouds::Render, the hook Real Clouds uses - it runs in RenderScene before the world, so the world still covers the clouds.
-DECL_HOOKv(CClouds_Render)
-{
-    static auto last = std::chrono::steady_clock::now();
-    const auto now = std::chrono::steady_clock::now(); const float d = std::chrono::duration<float>(now - last).count(); last = now;
-    if (g_cfg.enabled && g_cfg.skyCloudsOn && psclouds::Snapshot(nullptr, d))
-    { if (RQ32_Post(PSRQ_CLOUDS)) ++psclouds::S().posted; }
-    CClouds_Render();
 }
 
 // 1.6.5 [Wind]: the render callbacks of buildings / dynamic objects mark the atomic being drawn; EmuShader::EvaluateRenderFlags then
@@ -720,6 +692,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     else PS_SaveSettings(g_cfg, g_iniPath);   // 1.6.5: writes the new [Wind] / [Clouds] / [Log] sections into an older ini
     LogConfig();
     UI_SetIniPath(g_iniPath);
+    pssnd::Init(g_dir);                     // 1.6.9 menu sounds: sounds/*.ogg or the built-in synth
     World_SetEnabled(g_cfg.enabled && g_cfg.worldPatch);
     World_SetCompileCel(g_cfg.celWorld);
     {   // shadow crash guard: the guard file exists from launch until shadows ran fine for a while; if it is still there next launch, shadows stay off (safe mode)
@@ -823,20 +796,6 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         PS_FileLog("wind: %s - EvaluateRenderFlags %p, %d/4 render callbacks hooked (%p %p %p %p)",
                    pswind::S().hooked ? (g_cfg.windOn ? "ON" : "hooked, Enabled = 0") : "OFF (symbols missing or WorldShaderPatches = 0)",
                    (void*)aml->GetSym(hGame, kEval), cbs, (void*)aml->GetSym(hGame, kCB[0]), (void*)aml->GetSym(hGame, kCB[1]), (void*)aml->GetSym(hGame, kCB[2]), (void*)aml->GetSym(hGame, kCB[3]));
-    }
-    {   // 1.6.5 [Clouds]
-        static void* s_hC; s_hC = hGame;
-        psclouds::Cfg cc; cc.on = g_cfg.skyCloudsOn; cc.opacity = g_cfg.skyCloudOpacity; cc.coverage = g_cfg.skyCloudCoverage; cc.speed = g_cfg.skyCloudSpeed; cc.quality = g_cfg.skyCloudQuality;
-        const bool ok = psclouds::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hC, n); }, cc);
-        const char* kBg = "_ZN7CClouds16RenderBackgroundEssssssss"; const char* kRn = "_ZN7CClouds6RenderEv";
-        const char* via = "none";
-        if (ok && g_postHooked)
-        {
-            if (aml->GetSym(hGame, kBg)) { HOOKSYM(CClouds_RenderBackground, hGame, kBg); psclouds::S().hooked = true; via = "CClouds::RenderBackground"; }
-            else if (aml->GetSym(hGame, kRn)) { HOOKSYM(CClouds_Render, hGame, kRn); psclouds::S().hooked = true; via = "CClouds::Render (like Real Clouds)"; }
-        }
-        PS_FileLog("clouds: %s - hooked via %s, RenderBackground %p Render %p (%s)", psclouds::S().hooked ? (g_cfg.skyCloudsOn ? "ON" : "hooked, Enabled = 0") : "OFF (symbols or render-queue events missing)",
-                   via, (void*)aml->GetSym(hGame, kBg), (void*)aml->GetSym(hGame, kRn), psclouds::S().note);
     }
     LogHooks(hGame);
     SetupSAUtils();

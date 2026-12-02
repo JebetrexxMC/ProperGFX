@@ -13,7 +13,6 @@ The settings file is `files/TyFMCGFX/TyFMCGFX.ini` (1.4-1.5: `files/ProperGFX/TY
 | ContactShadows | Enabled / Length / Strength | 1 / 0.8 / 0.6 | Short screen-space shadow rays toward the sun |
 | VolumetricFog | Enabled / Density(.Day/.Night) / HeightFalloff / Godrays | 1 / 0.30, 0.45 / 0.35 / 0.8 | Height fog + god rays through the shadow map |
 | VolumetricHeadlights | Enabled / Strength | 0 / 0.6 | Experimental: light cones of the player's vehicle at night |
-| VolumetricClouds | Enabled / Coverage / Density / Speed | 0 / 0.45 / 0.8 / 1.0 | Ray-marched cloud layer over the sky |
 | PBRSky | Enabled / Blend | 0 / 0.45 | Rayleigh / Mie sky from the sun vector, blended over the game's sky |
 | Aurora | Enabled / Strength | 0 / 0.6 | Borealis on the night sky |
 | SSR | Enabled / Strength / DrySurfaces | 1 / 0.55 / 0.12 | Screen-space reflections (wet floors, puddles, flat shiny surfaces) |
@@ -65,10 +64,18 @@ Quality presets (Low / Medium / High / Ultra) set these too: Ultra turns on 4 ca
 | Wind | Intensity / Speed / RainBoost | 1.0 / 1.0 / 1.0 | Sway size, sway speed, extra strength in rain / storms |
 | Wind | Trees / Plants / FlagsAndCables | 1 / 1 / 1 | Per kind; tree trunks are always rigid, cacti never move |
 | Wind | LogModels | 0 | Write every classified model name to the log |
-| Clouds | Enabled / Opacity / Coverage / Speed | 1 / 0.6 / 0.5 / 1.0 | Ray-marched cloud layer after the sky |
-| Clouds | Quality | 1 | 0 = flat layer, 1 = 5 steps, 2 = 8 steps |
 | Log | Verbose | 0 | 1 = more detail in `tyfmcgfx_log.txt` |
 | Log | ShowStatusOnScreen | 0 | 1.6.6: wind / clouds status lines drawn top-left while playing (also in the menu: Status > Live log) |
 | DepthOfField | Strength / Aperture / Radius | 0.5 / 0.6 / 0.7 | New, softer defaults (were 0.8 / 1.0 / 1.0; old defaults are replaced once) |
 
 Log: `files/TyFMCGFX/tyfmcgfx_log.txt` (previous run: `tyfmcgfx_log_prev.txt`).
+
+## Changed in 1.6.9
+
+The `[Clouds]` and `[VolumetricClouds]` sections were removed together with the cloud module (old keys in an existing ini are ignored). `[Shadow] UpdateEvery` and `[Shadow] ReplaceGameShadows` are no longer used: the shadow map is drawn every frame, and the game's own car / ped shadows are always kept.
+
+| Section | Key | Default | Meaning |
+|---|---|---|---|
+| Shadow | CastVehicles | 0 | 0 = cars are left to Rockstar's own car shadow (turned to the sun by SunShadows); 1 = cars also cast into the sun shadow map |
+| Menu | ClickSounds | 1 | Menu click / open / close sounds (`sounds/*.ogg`, or the built-in PS2-style synth when a file is missing) |
+| Menu | SoundVolume | 0.8 | Volume of the menu sounds (0 - 1) |

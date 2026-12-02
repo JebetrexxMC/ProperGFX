@@ -27,7 +27,7 @@ const int   kMaxCache = 8000;                 // remembered static casters (1.4.
 #define GL_GREATER 0x0204
 #endif
 
-struct PInfo { GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1, fog = -1; bool discard = false, srcKnown = false; };
+struct PInfo { GLint env = -1; GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1, fog = -1; bool discard = false, srcKnown = false; };
 struct Attr  { GLint size = 0, type = 0, norm = 0, stride = 0; uintptr_t ptr = 0; GLuint vbo = 0; };
 struct VAttr { Attr pos, uv; bool ok = false; };
 // 1.4.6: kind = what CEntity::Render said this draw is (PSDrawKind), alphaRef = alpha-test threshold (0 = solid caster),
@@ -183,6 +183,7 @@ PInfo& GetProg(GLuint prog)
     PInfo pi;
     pi.obj = glGetUniformLocation(prog, "ObjMatrix");
     pi.bones = glGetUniformLocation(prog, "Bones");
+    pi.env = glGetUniformLocation(prog, "EnvMapCoefficient");     // 1.6.9: vehicle paint shader
     pi.cam = glGetUniformLocation(prog, "CameraPosition");
     pi.dir = glGetUniformLocation(prog, "DirLightDirection");
     pi.aPos = glGetAttribLocation(prog, "Position");
@@ -966,6 +967,8 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     { GLuint t = 0; int w = 0, h = 0; if (!Scene_DepthOf(fb, t, w, h)) { ++G.stats.otherTargets; return; } }
     PInfo& pi = GetProg((GLuint)prog);
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
+    // 1.6.9: peds (skinned) and vehicles keep Rockstar's own shadow (turned toward the sun by SunShadows); Shadow casts the world.
+    if (pi.env >= 0 && !G.s.shadowCastVehicles) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome, particles etc. do not write depth
     // alpha test: the game's own state (RQ_Command_rqSetAlphaTest statics: GL_GREATER / NOTEQUAL / GEQUAL with a 0..1 reference) or a
@@ -1064,21 +1067,8 @@ void Shadow_EndFrame()
     G.def.cam.ok = false; G.def.sceneDone = false;
     ++G.frame;
     if (!G.enabled) return;
-    int every = G.s.shadowEvery * (G.level >= 3 ? 3 : (G.level >= 2 ? 2 : 1));
-    if (every < 1) every = 1;
-    // 1.6.8 CJ flicker fix: the mask is rebuilt every frame but the casters only every N frames, so a moving CJ was shadowed by his
-    // own copy from N frames ago. While the camera moves (> 4 cm per frame) the casters are redrawn every frame (every 2nd at level 2+).
-    static float s_lastCam[3] = { 0, 0, 0 }; static uint32_t s_lastMap = 0;
-    bool moving = false; float cp[3];
-    if (GameCamPos(cp))
-    {
-        const float dx = cp[0] - s_lastCam[0], dy = cp[1] - s_lastCam[1], dz = cp[2] - s_lastCam[2];
-        moving = dx * dx + dy * dy + dz * dz > 0.0016f;
-        memcpy(s_lastCam, cp, sizeof(s_lastCam));
-    }
-    const uint32_t moveEvery = G.level >= 2 ? 2u : 1u;
-    G.capturing = (G.frame % (uint32_t)every) == 0 || (moving && G.frame - s_lastMap >= moveEvery);
-    if (G.capturing) s_lastMap = G.frame;
+    // 1.6.9: the casters are redrawn EVERY frame (no UpdateEvery / adaptive skipping) - an older map left CJ under his own old shadow.
+    G.capturing = true;
     if (G.capturing) { G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.haveCam = G.haveDir = false; G.stats.rejected = 0; G.stats.otherTargets = 0; G.stats.rejBlend = G.stats.rejNoDepthWrite = G.stats.rejNoIndexBuffer = G.stats.rejVertexFormat = G.stats.rejNoShaderInfo = G.stats.rejMode = G.stats.rejDistance = G.stats.rejStale = G.stats.rejUntagged = G.stats.rejLod = 0; }
 }
 

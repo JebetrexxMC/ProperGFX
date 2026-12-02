@@ -1,8 +1,7 @@
-// 1.6.5 host test: wind model classification + wind / cloud GLSL dumped for glslang.
+// 1.6.5 host test: wind model classification + wind GLSL dumped for glslang.
 //   g++ -std=c++17 -Icommon -Isrc32 tools/host_wind_test.cpp -lGLESv2 -o /tmp/wt && /tmp/wt /tmp/wtout
 //   then: glslang /tmp/wtout/*.vert /tmp/wtout/*.frag
 #include "ps_wind.h"
-#include "ps_clouds.h"
 #include <cstdio>
 #include <string>
 static void Dump(const std::string& dir, const char* name, const std::string& s) { FILE* f = fopen((dir + "/" + name).c_str(), "wb"); if (f) { fwrite(s.data(), 1, s.size(), f); fclose(f); } }
@@ -43,14 +42,6 @@ int main(int argc, char** argv)
     }
     std::string sk; if (pswind::PatchVertex(pswind::kBitA, fsLeaf.c_str(), ("uniform highp vec4 Bones[40];\n" + vs).c_str(), sk)) { ++bad; printf("FAIL skinned patched\n"); }
     Dump(out, "wind_frag.frag", fsLeaf);
-    for (int q = 0; q < 3; ++q)
-    {
-        char def[64]; snprintf(def, sizeof(def), "#define CL_STEPS %d\n", q == 0 ? 0 : (q == 1 ? 5 : 8));
-        char nm[32]; snprintf(nm, sizeof(nm), "clouds_q%d.frag", q);
-        Dump(out, nm, std::string(def) + psclouds::kFSHead + psclouds::kFSBody);
-    }
-    Dump(out, "clouds.vert", psclouds::kVS);
-    Dump(out, "clouds_comp.frag", psclouds::kCompFS);
-    printf("wind / clouds host test: %s\n", bad ? "FAILED" : "ok");
+    printf("wind host test: %s\n", bad ? "FAILED" : "ok");
     return bad ? 1 : 0;
 }

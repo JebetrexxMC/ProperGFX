@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.8"
+#define PS_VERSION     "1.6.9"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #define PS_BUTTON_HIDDEN_BELOW 0.06f            // 64-bit: anything below = 0 = invisible (an old 0.05 from the 32-bit range included)
@@ -141,7 +141,8 @@ struct PSSettings
     bool  shadowDebug  = false;      // overlay the shadow map in a corner
     int   sunSource    = 0;          // 0 = Auto (game's time-cycle sun vector, falls back to the light uniform), 1 = time-cycle sun only, 2 = light uniform only
     bool  shadowTimecyc = true;      // shadow strength follows timecyc.dat (the 'Shdw' column) by hour and weather
-    bool  shadowReplaceGame = true;  // 1.6.8 [Shadow] ReplaceGameShadows: while Shadow draws, the game's old real-time ped / car shadow is skipped (no double shadow, no CJ flicker)
+    bool  shadowReplaceGame = false; // 1.6.8 [Shadow] ReplaceGameShadows (1.6.9: off - CJ / car shadows stay Rockstar's, turned toward the sun by SunShadows)
+    bool  shadowCastVehicles = false; // 1.6.9 [Shadow] CastVehicles: vehicles also cast into the shadow map (off: the game's own car shadow is used)
     bool  shadowGuard  = true;       // crash guard: shadows switch themselves off after a launch that did not survive
     bool  shadowRetry  = false;      // runtime only (menu button): clear the crash guard
     float shadowTint   = 0.35f;      // colour of the shadowed part (fragment/shadows.glsl, PS_ShadowTint): 0 = plain darkening
@@ -248,11 +249,13 @@ struct PSSettings
     float buttonX = 0.38f, buttonY = 0.95f, buttonScale = 1.0f, buttonOpacity = 0.55f;
     bool  buttonCollapse = true;     // shrink to a small dot when idle so it never covers other mods' buttons
     float uiScale      = 1.0f;
+    bool  uiSounds     = true;       // 1.6.9 [Menu] ClickSounds: PS2-style click / console intro sounds (sounds/*.ogg or built-in synth)
+    float uiSoundVol   = 0.8f;       // 1.6.9 [Menu] SoundVolume 0..1
     // ---- 1.6.5 [Wind] trees (leaves only, rigid trunks), grass / plants (not cacti), flags and cables sway (common/ps_wind.h) ----
     bool  windOn = true; float windIntensity = 1.0f, windSpeed = 1.0f, windRainBoost = 1.0f;
     bool  windTrees = true, windPlants = true, windFlex = true, windDebug = false;
     // ---- 1.6.5 [Clouds] own ray-marched cloud layer drawn right after the game's sky (common/ps_clouds.h) ----
-    bool  skyCloudsOn = true; float skyCloudOpacity = 0.6f, skyCloudCoverage = 0.5f, skyCloudSpeed = 1.0f; int skyCloudQuality = 1;
+    bool  skyCloudsOn = false; float skyCloudOpacity = 0.6f, skyCloudCoverage = 0.5f, skyCloudSpeed = 1.0f; int skyCloudQuality = 1;   // 1.6.9: cloud module removed (fields kept only so old code paths compile)
     // ---- 1.6.5 [Log] ----
     bool  logOverlay = false;      // 1.6.6: wind / clouds status drawn on screen while playing
     bool  logVerbose = false;      // more lines in tyfmcgfx_log.txt (every patched shader, every wind model)

@@ -1,4 +1,5 @@
 #include "ps_ui.h"
+#include "ps_sound.h"
 #include "ps_perf_overlay.h"
 #include "ps_log.h"
 #include "ps_livelog.h"
@@ -111,7 +112,7 @@ bool  Vis(const char* label)               // false = skip this row (search filt
     EmitFeatureTitle();
     return true;
 }
-void Sep(const char* t) { if (!Searching()) ImGui::SeparatorText(t); }
+void Sep(const char* t) { if (!Searching()) fsui::Section(t); }   // 1.6.9 trainer section label
 
 bool RowSlider(const char* l, float* v, float a, float b, const char* fmt = "%.2f", bool world = false);
 bool SliderF(const char* l, float* v, float a, float b, const char* fmt = "%.2f", bool world = false) { return RowSlider(l, v, a, b, fmt, world); }
@@ -125,7 +126,7 @@ void SliderDN(const char* l, DN* d, float a, float b, const char* fmt = "%.2f", 
 bool Check(const char* l, bool* v, bool world = false)
 {
     if (!Vis(l)) return false;
-    bool ch = ImGui::Checkbox(l, v);
+    bool ch = fsui::ToggleRow(l, v);          // 1.6.9 trainer row: label left, ON / OFF right
     TOUCHED(world);
     return ch;
 }
@@ -142,7 +143,7 @@ bool Combo(const char* l, int* v, const char* const* items, int n, bool world = 
     if (!Vis(l)) return false;
     ImGui::PushID(l);
     float avail = ImGui::GetContentRegionAvail().x;
-    ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(l); ImGui::SameLine(avail * 0.46f);
+    ImGui::AlignTextToFramePadding(); ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 0.55f); ImGui::TextUnformatted(fsui::Upper(l)); ImGui::SameLine(avail * 0.46f);
     ImGui::SetNextItemWidth(avail * 0.50f);
     PushGreenCombo(); bool ch = ImGui::Combo("##c", v, items, n); PopGreenCombo();
     ImGui::PopID();
@@ -165,7 +166,7 @@ bool FeatureBegin(const char* title, bool* en, bool world = false)
     if (ImGui::Checkbox("##en", en)) { g_userEdited = true; g_dirty = true; if (world) g_worldTouched = true; }
     ImGui::SameLine();
     if (g_testMode) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-    bool open = ImGui::CollapsingHeader(title);
+    bool open = ImGui::CollapsingHeader(fsui::Upper(title));
     if (!open) { ImGui::PopID(); return false; }
     g_featDisabled = !*en;
     if (g_featDisabled) ImGui::BeginDisabled();
@@ -186,7 +187,7 @@ bool RowSlider(const char* l, float* v, float a, float b, const char* fmt, bool 
     if (!Vis(l)) return false;
     ImGui::PushID(l);
     float avail = ImGui::GetContentRegionAvail().x;
-    ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(l); ImGui::SameLine(avail * 0.46f);
+    ImGui::AlignTextToFramePadding(); ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 0.55f); ImGui::TextUnformatted(fsui::Upper(l)); ImGui::SameLine(avail * 0.46f);
     bool ch = fsui::Track("##v", v, a, b, avail * 0.36f);
     TOUCHED(world);
     ImGui::SameLine(); ImGui::AlignTextToFramePadding(); ImGui::Text(fmt, *v);
@@ -209,11 +210,12 @@ void Note(const char* t) { if (Searching()) return; ImGui::PushStyleColor(ImGuiC
 bool Action(const char* l, const ImVec2& sz = ImVec2(0, 0)) { if (!Vis(l)) return false; return fsui::Button(l, sz); }
 
 enum Page { P_GRAPHICS, P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_SHADERS, P_INTERFACE, P_STATUS, P_COUNT };
-const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Night Lighting", "Sky & Clouds", "Shadows", "HDR & Fog", "Water & Rain", "Post Process",
+const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Night Lighting", "Sky", "Shadows", "HDR & Fog", "Water & Rain", "Post Process",
                                           "Anti-aliasing", "Depth of Field", "Artistic", "GLSL Shaders", "Interface", "Status" };
 int  g_page = P_GRAPHICS;
 int  g_gfxTab = 0;                 // Graphics page tabs: General / Hardware Settings / Rendering / Post Process / Depth of Field
 int  g_presetSlot = 1;
+bool g_home = true; int g_navSel = 0; bool g_sndDone = false;   // 1.6.9 trainer navigation (home = page list) / a row already played its sound
 PSSettings g_snapshot;             // state when the menu opened (Cancel restores it)
 bool g_haveSnapshot = false;
 void DrawPage(int page, PSSettings& s, const PSUIStatus& st);
@@ -275,7 +277,6 @@ void DrawGraphicsGeneral(PSSettings& s, const PSUIStatus& st)
         Check("Tricolored ambient", &s.ambientOn);
         Check("Screen space reflections", &s.ssrOn);
         Check("Volumetric fog & godrays", &s.volFogOn);
-        Check("Volumetric clouds", &s.cloudsOn);
         Check("PBR sky", &s.pbrSkyOn);
         Check("Contact shadows", &s.contactOn);
         Check("Bloom", &s.bloom);
@@ -457,15 +458,8 @@ void DrawLighting(PSSettings& s)
 
 void DrawSky(PSSettings& s)
 {
-    Sep("SKY & CLOUDS");
+    Sep("SKY");
     if (!s.deferredOn) { Note("Needs Lighting > Deferred renderer."); ImGui::BeginDisabled(); }
-    if (FeatureBegin("VolumetricClouds", &s.cloudsOn))
-    {
-        SliderF("Coverage", &s.cloudCoverage, 0.f, 1.f);
-        SliderF("Density", &s.cloudDensity, 0.f, 2.f);
-        SliderF("Wind speed", &s.cloudSpeed, 0.f, 4.f);
-        FeatureEnd();
-    }
     if (FeatureBegin("PBRSky - physical sky with sky blend", &s.pbrSkyOn)) { SliderF("Blend with the game's sky", &s.pbrSkyBlend, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("Aurora borealis", &s.auroraOn)) { SliderF("Strength", &s.auroraStrength, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("NightSky - stars, Milky Way, shooting stars", &s.starsOn))
@@ -536,16 +530,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Follows the game's wind (CWeather::Wind / WindDir): calm days barely move, storms bend the trees. Turning Trees / Plants / Flags off works live; Enabled needs WorldShaderPatches.");
         FeatureEnd();
     }
-    if (FeatureBegin("Clouds - ray-marched cloud layer in the sky", &s.skyCloudsOn))
-    {
-        SliderF("Opacity", &s.skyCloudOpacity, 0.f, 1.f);
-        SliderF("Coverage", &s.skyCloudCoverage, 0.f, 1.f);
-        SliderF("Speed", &s.skyCloudSpeed, 0.f, 5.f);
-        static const char* kQ[] = { "Low (flat layer)", "Medium (5 steps)", "High (8 steps)" };
-        Combo("Quality", &s.skyCloudQuality, kQ, 3);
-        Note("Drawn right after the game's sky, so buildings and trees cover it. Colours follow the sun (day / sunset / night), rain closes and darkens the sky, the wind moves it.");
-        FeatureEnd();
-    }
     if (FeatureBegin("SunShadows - the game's own shadows follow the sun", &s.sunShadowsOn))
     {
         SliderF("Length", &s.sunShadowLength, 0.5f, 2.5f);
@@ -565,7 +549,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Strength", &s.shadowStrength, 0.f, 1.f);
         { static const char* res[] = { "512", "1024", "2048" }; Combo("Resolution", &s.shadowRes, res, 3); }
         SliderF("Distance (m)", &s.shadowDist, 25.f, 160.f, "%.0f");
-        { float e = (float)s.shadowEvery; if (SliderF("Update every N frames", &e, 1.f, 10.f, "%.0f")) s.shadowEvery = (int)floorf(e + 0.5f); }
+        Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
         SliderF("Softness", &s.shadowSoft, 0.3f, 3.f);
         SliderF("Bias", &s.shadowBias, 0.3f, 3.f);
         { int ci = s.shadowCascades >= 4 ? 1 : 0; static const char* cn[] = { "2 cascades", "4 cascades" };
@@ -577,7 +561,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
         Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
-        Check("Replace the game's old ped / car shadow while Shadow draws", &s.shadowReplaceGame);
         Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         SliderF("Shadow tint amount", &s.shadowTint, 0.f, 1.f);
         SliderF("Tint red", &s.shadowTintR, 0.f, 1.f); SliderF("Tint green", &s.shadowTintG, 0.f, 1.f); SliderF("Tint blue", &s.shadowTintB, 0.f, 1.f);
@@ -845,10 +828,10 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     if (page == P_STATUS) {
     // ---------------------------------------------------------------- status & menu
     Sep("STATUS");
-    if (ImGui::CollapsingHeader("Live log - wind, clouds, shadows", ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader("Live log - wind and shadows", ImGuiTreeNodeFlags_DefaultOpen))
     {
         bool ov = s.logOverlay;
-        pslive::DrawPanel(s.enabled && s.windOn, s.enabled && s.skyCloudsOn, &ov, g_fontPx);
+        pslive::DrawPanel(s.enabled && s.windOn, s.enabled && s.shadows, &ov, g_fontPx);
         if (ov != s.logOverlay) { s.logOverlay = ov; g_dirty = true; }
     }
     {
@@ -901,6 +884,8 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     if (page == P_INTERFACE) {
     Sep("MENU & FLOATING BUTTON");
     {
+        Check("Click sounds (PS2 click, console intro)", &s.uiSounds);
+        if (s.uiSounds) SliderF("Sound volume", &s.uiSoundVol, 0.f, 1.f);
         Check("Show floating button", &s.showButton);
         Check("Shrink to the icon when idle", &s.buttonCollapse);
         Check("Lock the button (no dragging)", &s.buttonLock);
@@ -1020,7 +1005,7 @@ void DrawButton(PSSettings& s, int W, int H, const PSUIStatus& st)
 } // namespace
 
 bool UI_TestButtonRect(float out[4]) { std::lock_guard<std::mutex> l(g_mx); if (!g_rects[0].valid) return false; out[0] = g_rects[0].x0; out[1] = g_rects[0].y0; out[2] = g_rects[0].x1; out[3] = g_rects[0].y1; return true; }
-void UI_TestOpen(bool o, int tab) { g_menuOpen = o; g_page = (tab >= 0 && tab < P_COUNT) ? tab : 0; g_testMode = tab >= 1 ? 1 : 0; g_testScroll = 0.f; }
+void UI_TestOpen(bool o, int tab) { g_menuOpen = o; g_page = (tab >= 0 && tab < P_COUNT) ? tab : 0; g_testMode = tab >= 1 ? 1 : 0; g_home = false; g_testScroll = 0.f; }
 void UI_SetIniPath(const char* p) { snprintf(g_ini, sizeof(g_ini), "%s", p ? p : ""); }
 bool UI_MenuOpen() { return g_menuOpen; }
 static std::atomic<bool> g_openRequest{false};
@@ -1126,86 +1111,81 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
     g_worldTouched = false; g_userEdited = false; g_presetPressed = false;
+    // 1.6.9 menu sounds: console intro when the menu opens, a soft chord when it closes, a PS2-style click on every tap inside it
+    pssnd::Configure(s.uiSounds, s.uiSoundVol);
+    pssnd::Tick(io.DeltaTime);
+    g_sndDone = false;
+    {   static bool s_wasOpen = false;
+        if (g_menuOpen != s_wasOpen) { pssnd::Play(g_menuOpen ? PSSND_OPEN : PSSND_CLOSE); s_wasOpen = g_menuOpen; if (g_menuOpen && !g_testMode) { g_home = true; g_search[0] = 0; } } }
 
     if (g_menuOpen && !g_haveSnapshot) { g_snapshot = s; g_haveSnapshot = true; }
     if (g_menuOpen)
     {
-        // centred, ends above the bottom edge so the default button position (bottom centre) stays reachable to close the menu
-        float ww = fminf(W * 0.94f, px * 52.f), wh = fminf(H * 0.86f, px * 34.f);
-        ImGui::SetNextWindowPos(ImVec2((W - ww) * 0.5f, fmaxf(H * 0.02f, (H * 0.88f - wh) * 0.5f)), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(ww, wh), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSizeConstraints(ImVec2(px * 24.f, px * 14.f), ImVec2((float)W, (float)H));
+        // 1.6.9 trainer layout (reference: "TRAINER SETUP" screenshot): a narrow see-through panel on the LEFT, title banner, a list of
+        // pages (tap = open, "< Back" returns), rows with the value on the right, a footer with hints and the page counter.
+        const float ww = fminf(W * 0.42f, px * 26.f), wh = fminf(H * 0.92f, px * 33.f);
+        ImGui::SetNextWindowPos(ImVec2(W * 0.015f, H * 0.04f), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(ww, wh), ImGuiCond_Always);
         bool open = true, cancel = false;
-        if (ImGui::Begin("Preferences###pgfx", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar))
+        if (ImGui::Begin("TyFMCGFX###pgfx", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize))
         {
             const ImGuiStyle& sty = ImGui::GetStyle();
-            // ---- title row: "Preferences"  ...  ?  _  x   (drag the row to move the window: ImGui moves windows by any empty area)
+            if (fsui::Banner("TyFMCGFX", "v" PS_VERSION)) open = false;
+            const bool home = g_home && !Searching();
+            fsui::Section(Searching() ? "Search" : (home ? "Main menu" : kPageNames[g_page]));
+            const float footer = fsui::FooterH() + sty.ItemSpacing.y;
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px * 0.15f, px * 0.1f));
+            ImGui::BeginChild("##scroll", ImVec2(0, -footer), false);
             {
-                ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("Preferences");
-                ImGui::SameLine(); ImGui::TextDisabled("  TyFMCGFX " PS_VERSION);
-                const float gb = ImGui::GetFrameHeight() * 0.95f, gs = 2.f;
-                ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - gb * 2.f - gs);
-                if (fsui::GlyphButton("_")) open = false;      // minimise = close, keep the changes
-                ImGui::SameLine(0, gs); if (fsui::GlyphButton("x")) open = false;
+                if (home || Searching())
+                {
+                    bool kb = g_kbOpen;
+                    fsui::SearchField(g_search, &kb, ImGui::GetContentRegionAvail().x);
+                    g_kbOpen = kb;
+                    if (g_kbOpen) fsui::Keyboard(g_search, sizeof(g_search), &g_kbOpen);
+                }
+                if (Searching()) { static const int order[] = { P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE };
+                    ImGui::PushID("search"); DrawHardware(s, st); for (int pg : order) { ImGui::PushID(pg); DrawFeatures(pg, s, st); ImGui::PopID(); } ImGui::PopID(); }
+                else if (home)
+                {
+                    fsui::Section("Settings");
+                    for (int i = 0; i < P_COUNT; ++i)
+                    {
+                        ImGui::PushID(i);
+                        if (fsui::Row("##pg", kPageNames[i], ">", false)) { g_page = i; g_home = false; g_navSel = i; pssnd::Play(PSSND_SELECT); g_sndDone = true; }
+                        ImGui::PopID();
+                    }
+                    fsui::Section("Menu");
+                    if (fsui::Row("##reset", "Reset to defaults", "")) { PS_ResetSettings(s); g_worldTouched = true; g_dirty = true; pssnd::Play(PSSND_SELECT); g_sndDone = true; }
+                    if (fsui::Row("##ok", "Save and close", "")) open = false;
+                    if (fsui::Row("##cancel", "Cancel changes", "")) { cancel = true; open = false; }
+                }
+                else
+                {
+                    if (fsui::Row("##back", "< Back", "")) { g_home = true; pssnd::Play(PSSND_BACK); g_sndDone = true; }
+                    if (g_page == P_GRAPHICS)
+                    {
+                        static const char* tabs[5] = { "General", "Hardware Settings", "Rendering", "Post Process", "Depth of Field" }; const int nTabs = 5;
+                        char v[64]; snprintf(v, sizeof(v), "< %s >", tabs[g_gfxTab % nTabs]);
+                        if (fsui::Row("##tab", "Section", v)) { g_gfxTab = (g_gfxTab + 1) % nTabs; pssnd::Play(PSSND_SELECT); g_sndDone = true; }
+                    }
+                    if (g_page == P_GRAPHICS)
+                    {
+                        if (g_gfxTab == 0) DrawGraphicsGeneral(s, st);
+                        else if (g_gfxTab == 1) DrawHardware(s, st);
+                        else DrawFeatures(g_gfxTab == 2 ? P_LIGHTING : (g_gfxTab == 3 ? P_IMAGE : P_CAMERA), s, st);
+                    }
+                    else DrawFeatures(g_page, s, st);
+                }
+                if (g_testScroll > 0.f) { ImGui::SetScrollY(g_testScroll); }
+                if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemActive() && ImGui::IsMouseDragging(0, 8.f))
+                    ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
             }
-            // ---- search row
-            {
-                bool kb = g_kbOpen;
-                fsui::SearchField(g_search, &kb, ImGui::GetContentRegionAvail().x);
-                g_kbOpen = kb;
-                if (g_kbOpen) fsui::Keyboard(g_search, sizeof(g_search), &g_kbOpen);
-            }
-            const float footer = ImGui::GetFrameHeightWithSpacing() + sty.ItemSpacing.y;
-            // ---- left: category list (selected = green)
-            float sideW = 0.f;
-            for (int i = 0; i < P_COUNT; ++i) sideW = fmaxf(sideW, ImGui::CalcTextSize(kPageNames[i]).x);
-            sideW += sty.FramePadding.x * 2.f + sty.WindowPadding.x * 2.f + sty.ScrollbarSize + sty.ItemSpacing.x;
-            ImGui::BeginChild("##side", ImVec2(sideW, -footer), true);
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(sty.ItemSpacing.x, 1.f));
-            for (int i = 0; i < P_COUNT; ++i)
-                if (fsui::SideButton(kPageNames[i], g_page == i && !Searching(), -1.f)) { g_page = i; g_search[0] = 0; g_kbOpen = false; }
+            ImGui::EndChild();
             ImGui::PopStyleVar();
-            if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemActive() && ImGui::IsMouseDragging(0, 8.f)) ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
-            ImGui::EndChild();
-            ImGui::SameLine();
-            ImGui::BeginGroup();
-            int page = g_page;
-            if (page == P_GRAPHICS && !Searching())
-            {   // Firestorm tab row
-                static const char* tabs[5] = { "General", "Hardware Settings", "Rendering", "Post Process", "Depth of Field" };
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.f, sty.ItemSpacing.y));
-                for (int i = 0; i < 5; ++i) { if (fsui::TabButton(tabs[i], g_gfxTab == i)) g_gfxTab = i; if (i < 4) ImGui::SameLine(); }
-                ImGui::PopStyleVar();
-            }
-            ImGui::BeginChild("##scroll", ImVec2(0, -footer), true);
-            if (Searching())
-            {   // every page, only the matching rows (Status / Guide / GLSL lists are not searchable)
-                static const int order[] = { P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE };
-                ImGui::PushID("search");
-                DrawHardware(s, st);
-                for (int pg : order) { ImGui::PushID(pg); DrawFeatures(pg, s, st); ImGui::PopID(); }
-                ImGui::PopID();
-            }
-            else if (page == P_GRAPHICS)
             {
-                if (g_gfxTab == 0) DrawGraphicsGeneral(s, st);
-                else if (g_gfxTab == 1) DrawHardware(s, st);
-                else DrawFeatures(g_gfxTab == 2 ? P_LIGHTING : (g_gfxTab == 3 ? P_IMAGE : P_CAMERA), s, st);
-            }
-            else DrawFeatures(page, s, st);
-            if (g_testScroll > 0.f) { ImGui::SetScrollY(g_testScroll); }
-            if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemActive() && ImGui::IsMouseDragging(0, 8.f))
-                ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
-            ImGui::EndChild();
-            ImGui::EndGroup();
-            // ---- footer: Reset left, OK / Cancel right
-            if (fsui::Button("Reset to defaults")) { PS_ResetSettings(s); g_worldTouched = true; g_dirty = true; }
-            {
-                float bw = px * 5.5f, sp = sty.ItemSpacing.x;
-                ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw * 2.f - sp);
-                if (fsui::Button("OK", ImVec2(bw, 0))) open = false;
-                ImGui::SameLine();
-                if (fsui::Button("Cancel", ImVec2(bw, 0))) { cancel = true; open = false; }
+                char cnt[24]; snprintf(cnt, sizeof(cnt), "%d/%d", (home ? g_navSel : g_page) + 1, (int)P_COUNT);
+                fsui::Footer(home ? "Tap select  |  X close" : "Tap select  |  < Back  |  X close", cnt);
             }
             ImVec2 p = ImGui::GetWindowPos(), z = ImGui::GetWindowSize();
             std::lock_guard<std::mutex> l(g_mx);
@@ -1213,6 +1193,9 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
         }
         else { std::lock_guard<std::mutex> l(g_mx); g_rects[1].valid = false; }
         ImGui::End();
+        if (!g_sndDone && ImGui::IsMouseClicked(0))
+        {   ImVec2 mp = io.MousePos; std::lock_guard<std::mutex> l(g_mx);
+            if (g_rects[1].valid && mp.x >= g_rects[1].x0 && mp.x <= g_rects[1].x1 && mp.y >= g_rects[1].y0 && mp.y <= g_rects[1].y1) pssnd::Play(PSSND_CLICK); }
         if (!open)
         {
             if (cancel && g_haveSnapshot) { s = g_snapshot; g_worldTouched = true; g_presetPressed = true; }
@@ -1230,7 +1213,7 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
         dl->AddImage((ImTextureID)(intptr_t)st.shadowTex, p0, p1, ImVec2(0, 1), ImVec2(1, 0));
         dl->AddText(ImVec2(p0.x + 4, p0.y + 2), IM_COL32(255, 255, 255, 255), s.shadowMethod == 0 ? "shadow mask" : "shadow map");
     }
-    if (s.logOverlay) pslive::DrawOverlay(s.enabled && s.windOn, s.enabled && s.skyCloudsOn, W, H, g_fontPx);
+    if (s.logOverlay) pslive::DrawOverlay(s.enabled && s.windOn, s.enabled && s.shadows, W, H, g_fontPx);
     if (s.perfOverlay) psperf::Draw(ImGui::GetIO().DeltaTime, W, H, s.perfCorner, g_fontPx);
     if (s.showButton) DrawButton(s, W, H, st);
     else { std::lock_guard<std::mutex> l(g_mx); g_rects[0].valid = false; }

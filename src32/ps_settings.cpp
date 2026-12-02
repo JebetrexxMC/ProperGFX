@@ -72,7 +72,7 @@ static const Field kFields[] = {
     F("Shadow", "Distance", shadowDist) I("Shadow", "UpdateEvery", shadowEvery) F("Shadow", "Softness", shadowSoft)
     F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "SunSmoothing", sunSmoothing)
     B("Shadow", "ShowDebug", shadowDebug)
-    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "ReplaceGameShadows", shadowReplaceGame)
+    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles)
     B("CelShading", "Enabled", cel) F("CelShading", "Levels", celLevels) F("CelShading", "Amount", celAmount)
     B("CelShading", "World", celWorld) F("CelShading", "WorldLevels", celWorldLevels)
     B("Outlines", "Enabled", outline) F("Outlines", "Strength", outlineStrength) F("Outlines", "Threshold", outlineThreshold)
@@ -80,9 +80,8 @@ static const Field kFields[] = {
     B("Button", "Show", showButton) F("Button", "X", buttonX) F("Button", "Y", buttonY) F("Button", "Size", buttonScale) F("Button", "Opacity", buttonOpacity) B("Button", "AutoCollapse", buttonCollapse) B("Button", "Lock", buttonLock)
     B("Wind", "Enabled", windOn) F("Wind", "Intensity", windIntensity) F("Wind", "Speed", windSpeed) F("Wind", "RainBoost", windRainBoost)
     B("Wind", "Trees", windTrees) B("Wind", "Plants", windPlants) B("Wind", "FlagsAndCables", windFlex) B("Wind", "LogModels", windDebug)
-    B("Clouds", "Enabled", skyCloudsOn) F("Clouds", "Opacity", skyCloudOpacity) I("Clouds", "Quality", skyCloudQuality) F("Clouds", "Coverage", skyCloudCoverage) F("Clouds", "Speed", skyCloudSpeed)
     B("Log", "Verbose", logVerbose) B("Log", "ShowStatusOnScreen", logOverlay)
-    F("Menu", "Scale", uiScale)
+    F("Menu", "Scale", uiScale) B("Menu", "ClickSounds", uiSounds) F("Menu", "SoundVolume", uiSoundVol)
 };
 static const int kFieldCount = (int)(sizeof(kFields) / sizeof(kFields[0]));
 
@@ -123,7 +122,7 @@ static void Sanitize(PSSettings& s)
     s.buttonX = clampf(s.buttonX, 0.f, 1.f); s.buttonY = clampf(s.buttonY, 0.f, 1.f);
     s.buttonScale = clampf(s.buttonScale, 0.5f, 2.5f); s.buttonOpacity = clampf(s.buttonOpacity, PS_BUTTON_MIN_OPACITY, 1.f);
     s.lutAmount = clampf(s.lutAmount, 0.f, 1.f);
-    s.uiScale = clampf(s.uiScale, 0.6f, 2.f);
+    s.uiScale = clampf(s.uiScale, 0.6f, 2.f); s.uiSoundVol = clampf(s.uiSoundVol, 0.f, 1.f);
     s.windIntensity = clampf(s.windIntensity, 0.f, 3.f); s.windSpeed = clampf(s.windSpeed, 0.1f, 3.f); s.windRainBoost = clampf(s.windRainBoost, 0.f, 3.f);
     s.skyCloudOpacity = clampf(s.skyCloudOpacity, 0.f, 1.f); s.skyCloudCoverage = clampf(s.skyCloudCoverage, 0.f, 1.f); s.skyCloudSpeed = clampf(s.skyCloudSpeed, 0.f, 5.f);
     s.skyCloudQuality = s.skyCloudQuality < 0 ? 0 : (s.skyCloudQuality > 2 ? 2 : s.skyCloudQuality);
@@ -218,7 +217,7 @@ void PS_ResetSettings(PSSettings& s)
 {
     PSSettings d;   // keep the button / menu placement
     d.showButton = s.showButton; d.buttonLock = s.buttonLock; d.buttonX = s.buttonX; d.buttonY = s.buttonY; d.buttonScale = s.buttonScale;
-    d.buttonOpacity = s.buttonOpacity; d.uiScale = s.uiScale; memcpy(d.lutFile, s.lutFile, sizeof(d.lutFile)); d.worldPatch = s.worldPatch; d.celWorld = s.celWorld;
+    d.buttonOpacity = s.buttonOpacity; d.uiScale = s.uiScale; d.uiSounds = s.uiSounds; d.uiSoundVol = s.uiSoundVol; memcpy(d.lutFile, s.lutFile, sizeof(d.lutFile)); d.worldPatch = s.worldPatch; d.celWorld = s.celWorld;
     s = d; ++g_worldGen;
 }
 

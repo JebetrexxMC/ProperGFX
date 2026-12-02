@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.8 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.9 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -14,6 +14,15 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.9 - Shadow drawn every frame, cloud module removed, trainer menu, click sounds
+* **Shadow froze on 32-bit (found in the 1.6.8 log)**: the adaptive quality reached level 3 (frames around 64 ms on the Mali-G57) and level 3 switched the sun shadow off. From then on the shadow draw count stayed at 2745 and the sun angle stayed stuck at -6 degrees ("sun below the horizon"), so no shadow showed. Shadow no longer depends on the adaptive level at all.
+* **Shadow map drawn every frame (both builds)**: the "update every N frames" option and the motion check are gone. The map is redrawn every frame, so CJ never gets a delayed copy of his own shadow (the flicker). `[Shadow] UpdateEvery` is ignored.
+* **What casts**: buildings, houses, palm trees and all trees, poles and every other world model cast into the sun shadow map. Vehicles are left out by default because Rockstar's own car shadow already exists (SunShadows turns it toward the sun); `[Shadow] CastVehicles = 1` adds them. CJ and peds keep the game's own shadow: `ReplaceGameShadows` is off and removed from the menu (on 2.00 the game's real-time shadow function is not exported anyway).
+* **Cloud module removed (both builds)**: the cloud layer, its hooks, the `[Clouds]` / `[VolumetricClouds]` ini sections and the menu items are gone. The 64-bit menu page is now called Sky.
+* **Menu restyled like a trainer menu**: a left panel with a dark translucent background, the title banner, small grey section labels, full-width rows (label left, value right, ON / OFF instead of check boxes), a white highlighted row, `<` Back, and a footer with hints and a page counter. Long labels shrink and clip so they never cover the value.
+* **Menu sounds**: click, select, back, open (a short console-style intro swell) and close. The mod plays `files/TyFMCGFX/sounds/click.ogg`, `select.ogg`, `back.ogg`, `open.ogg`, `close.ogg` (included, replaceable with your own .ogg) and falls back to a built-in PS2-style synth if a file is missing. Audio goes through AAudio (Android 8+), no extra libraries. Settings: `[Menu] ClickSounds`, `SoundVolume`, also on the Interface page.
+* **Live log**: the panel and the in-game log lines are now "wind and shadows" (the cloud line is replaced by a shadow / sun line).
 
 ## 1.6.8 - Shadow (real sun shadows), wind names, flat clouds, Feature Guide removed
 * **Renamed: DynamicShadows is now Shadow (both builds)**. It is the real sun shadow (game clock + timecyc.dat). The ini section is `[Shadow]`, and an old `[DynamicShadows]` section is read and saved as `[Shadow]` automatically. New option `[Shadow] ReplaceGameShadows = 1`: while Shadow is drawing (daytime, shadow map ready), the game's old real-time ped and car shadow is skipped, so CJ gets one shadow from the sun instead of two that fight each other. At night, indoors or with Shadow off, the game's own shadow is used. The log line `sun: ...` shows `game rt shadows replaced / kept`.

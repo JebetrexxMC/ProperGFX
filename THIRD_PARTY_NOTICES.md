@@ -29,6 +29,10 @@ Copyright (c) 2026 DLSS Video Player contributors. Permission is hereby granted,
 
 Copyright (c) 2020 prod80. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 
+## stb_vorbis (MIT License or Public Domain)
+
+`third_party/stb/stb_vorbis.c` by Sean Barrett (https://github.com/nothings/stb) decodes the menu sounds (`sounds/*.ogg`). Dual licensed: MIT (Copyright (c) 2017 Sean Barrett) or public domain (Unlicense). The included .ogg sounds were synthesised for this mod.
+
 ## Not included (and why)
 
 - NVIDIA DLSS 5, Streamline, Streamline_Sample, DLSS5-Autopilot, dlss5-visual-enhancer. These need an NVIDIA RTX GPU, Windows and Direct3D 12 / Vulkan with NVIDIA's NGX runtime, none of which exist on Android phones. dlss5-visual-enhancer's license also forbids reuse. The mod's VisualEnhance pass is an independent algorithm written for mobile GPUs.

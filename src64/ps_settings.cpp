@@ -78,7 +78,7 @@ static const Field kFields[] = {
     F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "SunSmoothing", sunSmoothing)
     B("Shadow", "ShowDebug", shadowDebug)
     E("Shadow", "Method", shadowMethod, PS_ShadowMethodNames, 2) B("Shadow", "HalfResMask", shadowMaskHalf)
-    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "ReplaceGameShadows", shadowReplaceGame)
+    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles)
     F("Shadow", "Tint", shadowTint) F("Shadow", "TintR", shadowTintR) F("Shadow", "TintG", shadowTintG) F("Shadow", "TintB", shadowTintB)
     B("Shadow", "PCSS", shadowPcss) B("Shadow", "SoftMaskBlur", shadowBlurOn) I("Shadow", "Cascades", shadowCascades)
     B("Deferred", "Enabled", deferredOn) B("Deferred", "HalfRes", deferredHalf)
@@ -89,7 +89,6 @@ static const Field kFields[] = {
     B("ContactShadows", "Enabled", contactOn) F("ContactShadows", "Length", contactLength) F("ContactShadows", "Strength", contactStrength)
     B("VolumetricFog", "Enabled", volFogOn) D("VolumetricFog", "Density", volFogDensity) F("VolumetricFog", "HeightFalloff", volFogFalloff) F("VolumetricFog", "Godrays", volGodrays)
     B("VolumetricHeadlights", "Enabled", headlightsOn) F("VolumetricHeadlights", "Strength", headlightStrength)
-    B("VolumetricClouds", "Enabled", cloudsOn) F("VolumetricClouds", "Coverage", cloudCoverage) F("VolumetricClouds", "Density", cloudDensity) F("VolumetricClouds", "Speed", cloudSpeed)
     B("PBRSky", "Enabled", pbrSkyOn) F("PBRSky", "Blend", pbrSkyBlend)
     B("Aurora", "Enabled", auroraOn) F("Aurora", "Strength", auroraStrength)
     B("SSR", "Enabled", ssrOn) F("SSR", "Strength", ssrStrength) F("SSR", "DrySurfaces", ssrDry)
@@ -126,9 +125,8 @@ static const Field kFields[] = {
     B("Button", "Show", showButton) F("Button", "X", buttonX) F("Button", "Y", buttonY) F("Button", "Size", buttonScale) F("Button", "Opacity", buttonOpacity) B("Button", "AutoCollapse", buttonCollapse) B("Button", "Lock", buttonLock)
     B("Wind", "Enabled", windOn) F("Wind", "Intensity", windIntensity) F("Wind", "Speed", windSpeed) F("Wind", "RainBoost", windRainBoost)
     B("Wind", "Trees", windTrees) B("Wind", "Plants", windPlants) B("Wind", "FlagsAndCables", windFlex) B("Wind", "LogModels", windDebug)
-    B("Clouds", "Enabled", skyCloudsOn) F("Clouds", "Opacity", skyCloudOpacity) I("Clouds", "Quality", skyCloudQuality) F("Clouds", "Coverage", skyCloudCoverage) F("Clouds", "Speed", skyCloudSpeed)
     B("Log", "Verbose", logVerbose) B("Log", "ShowStatusOnScreen", logOverlay)
-    F("Menu", "Scale", uiScale)
+    F("Menu", "Scale", uiScale) B("Menu", "ClickSounds", uiSounds) F("Menu", "SoundVolume", uiSoundVol)
 };
 static const int kFieldCount = (int)(sizeof(kFields) / sizeof(kFields[0]));
 
@@ -188,7 +186,7 @@ static void Sanitize(PSSettings& s)
     s.shadowMethod = 0;                 // 1.4.6: always Deferred (like ZyZGFX64); an old 'Method = InShader' line is ignored
     s.shadowTintR = clampf(s.shadowTintR, 0.f, 1.f); s.shadowTintG = clampf(s.shadowTintG, 0.f, 1.f); s.shadowTintB = clampf(s.shadowTintB, 0.f, 1.f);
     for (float& p : s.glslParam) p = clampf(p, -1.f, 1.f);
-    s.uiScale = clampf(s.uiScale, 0.6f, 2.f);
+    s.uiScale = clampf(s.uiScale, 0.6f, 2.f); s.uiSoundVol = clampf(s.uiSoundVol, 0.f, 1.f);
     s.windIntensity = clampf(s.windIntensity, 0.f, 3.f); s.windSpeed = clampf(s.windSpeed, 0.1f, 3.f); s.windRainBoost = clampf(s.windRainBoost, 0.f, 3.f);
     s.skyCloudOpacity = clampf(s.skyCloudOpacity, 0.f, 1.f); s.skyCloudCoverage = clampf(s.skyCloudCoverage, 0.f, 1.f); s.skyCloudSpeed = clampf(s.skyCloudSpeed, 0.f, 5.f);
     s.skyCloudQuality = s.skyCloudQuality < 0 ? 0 : (s.skyCloudQuality > 2 ? 2 : s.skyCloudQuality);
@@ -294,7 +292,7 @@ void PS_ResetSettings(PSSettings& s)
 {
     PSSettings d;   // keep the button / menu placement
     d.showButton = s.showButton; d.buttonX = s.buttonX; d.buttonY = s.buttonY; d.buttonScale = s.buttonScale;
-    d.buttonOpacity = s.buttonOpacity; d.uiScale = s.uiScale; d.buttonLock = s.buttonLock; d.streamingMB = s.streamingMB; memcpy(d.lutFile, s.lutFile, sizeof(d.lutFile)); memcpy(d.lutFolder, s.lutFolder, sizeof(d.lutFolder));
+    d.buttonOpacity = s.buttonOpacity; d.uiScale = s.uiScale; d.uiSounds = s.uiSounds; d.uiSoundVol = s.uiSoundVol; d.buttonLock = s.buttonLock; d.streamingMB = s.streamingMB; memcpy(d.lutFile, s.lutFile, sizeof(d.lutFile)); memcpy(d.lutFolder, s.lutFolder, sizeof(d.lutFolder));
     d.glslCustom = s.glslCustom; memcpy(d.glslParam, s.glslParam, sizeof(d.glslParam)); d.worldPatch = s.worldPatch; d.celWorld = s.celWorld;
     s = d; ++g_worldGen;
 }
@@ -340,7 +338,7 @@ void PS_ApplyQuality(PSSettings& s, int q)
             s.shadowPcss = true; s.shadowBlurOn = true; s.shadowCascades = 4;
             s.deferredOn = true; s.deferredHalf = false; s.aoOn = true; s.aoMode = AO_SSGI; s.skylightOn = true; s.ambientOn = true;
             s.contactOn = true; s.volFogOn = true; s.volGodrays = 1.0f; s.ssrOn = true; s.ssrDry = 0.18f; s.rainSurfOn = true; s.rainFallOn = true;
-            s.causticsOn = true; s.cloudsOn = true; s.pbrSkyOn = true; s.taaOn = true; s.fsrOn = false; s.fxaa = false;
+            s.causticsOn = true; s.cloudsOn = false; s.pbrSkyOn = true; s.taaOn = true; s.fsrOn = false; s.fxaa = false;
             s.dynLightsOn = true; s.dynLightShadows = true; s.beamsOn = true; s.glareOn = true; s.wetStreaksOn = true; s.moonLightOn = true; s.moonShadows = true;
             s.moonRaysOn = true; s.starsOn = true; s.cityGlowOn = true; s.carRainOn = true; s.carRainQuality = 2; s.giQuality = 2; s.aoMultiBounce = true; break;
     }
@@ -362,7 +360,7 @@ bool PS_PresetLoad(PSSettings& s, const char* dir, int slot)
     char p[640]; PresetPath(dir, slot, p, sizeof(p));
     PSSettings t = s;                    // keep the button / menu placement of the current session
     if (!PS_LoadSettings(t, p)) return false;
-    t.showButton = s.showButton; t.buttonX = s.buttonX; t.buttonY = s.buttonY; t.buttonScale = s.buttonScale; t.buttonOpacity = s.buttonOpacity; t.uiScale = s.uiScale;
+    t.showButton = s.showButton; t.buttonX = s.buttonX; t.buttonY = s.buttonY; t.buttonScale = s.buttonScale; t.buttonOpacity = s.buttonOpacity; t.uiScale = s.uiScale; t.uiSounds = s.uiSounds; t.uiSoundVol = s.uiSoundVol;
     s = t; ++g_worldGen; return true;
 }
 bool PS_PresetDelete(const char* dir, int slot) { char p[640]; PresetPath(dir, slot, p, sizeof(p)); return remove(p) == 0; }
