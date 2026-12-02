@@ -243,9 +243,9 @@ bool Scene_PostEvent(int ev, int arg)
 {
     // 1.6.2 HUD fix: the post-effect events (after the world, before the HUD) are needed whenever the post effects are on - 1.6.1 only
     // sent them while shadows / deferred lighting were on, so with DynamicShadows off the effects fell back to swap time and graded the HUD
-    const bool want = g_wanted || (g_postWanted && (ev == PS_EV_AFTER_SCENE || ev == PS_EV_POST || ev == PS_EV_CLOUDS));
+    const bool want = g_wanted || (g_postWanted && (ev == PS_EV_AFTER_SCENE || ev == PS_EV_POST));
     if (!want || ev < 0 || ev > 5) return false;
-    if (S.disabled && ev != PS_EV_AFTER_SCENE && ev != PS_EV_POST && ev != PS_EV_CLOUDS) return false;   // a failed depth upgrade must not take the HUD fix with it
+    if (S.disabled && ev != PS_EV_AFTER_SCENE && ev != PS_EV_POST) return false;   // a failed depth upgrade must not take the HUD fix with it
     if (!Register()) return false;
     char* rq = (char*)*g_rqVar;
     if (!rq) return false;

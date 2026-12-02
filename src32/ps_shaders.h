@@ -302,17 +302,17 @@ vec3 sunShafts(vec2 uv){
 
 #ifdef FX_FLARE
 vec3 flare(vec2 uv){
+  // 1.6.11: ghosts only. The old halo term (bloom sampled at a fixed radius from the screen centre) and the fract() wrap drew thin
+  //   bright ring arcs across the sky from the moon / street lights at night. The flare now also only runs while the sun is visible.
   vec2 gv = (vec2(0.5) - uv) * 0.45;
   vec3 acc = vec3(0.0);
   for (int i = 0; i < 4; i++) {
-    vec2 o = fract(uv + gv * float(i + 1));
+    vec2 o = uv + gv * float(i + 1);
+    if (o.x < 0.0 || o.y < 0.0 || o.x > 1.0 || o.y > 1.0) continue;
     float wgt = pow(clamp(1.0 - length(vec2(0.5) - o)/0.7071, 0.0, 1.0), 6.0);
     vec3 tintc = vec3(1.0 - 0.2*float(i), 0.75 + 0.1*float(i), 0.6 + 0.2*float(i));
     acc += texture2D(uBloom, o).rgb * wgt * tintc;
   }
-  vec2 hv = normalize(gv + vec2(0.0001)) * 0.38;
-  float hw = pow(clamp(1.0 - length(vec2(0.5) - (uv + hv))/0.7071, 0.0, 1.0), 4.0);
-  acc += texture2D(uBloom, uv + hv).rgb * hw;
   return acc;
 }
 #endif

@@ -23,7 +23,7 @@ inline void WindLine(bool enabled, char* out, int n, ImVec4* col)
     if (!enabled)            { snprintf(out, n, "Wind: off (Enabled = 0)"); *col = kWarn; return; }
     if (!w.hooked)           { snprintf(out, n, "Wind: NOT ACTIVE - %s", w.note[0] ? w.note : (w.symbols ? "hooks failed or WorldShaderPatches = 0" : "game symbols missing")); *col = kBad; return; }
     const int models = w.models[1] + w.models[2] + w.models[3];
-    snprintf(out, n, "Wind: ON  strength %.2f  rain %.2f  sway %.2f m  |  trees %d  plants %d  flags/cables %d  |  shaders %d (rigid trunk %d)%s",
+    snprintf(out, n, "Wind: ON  strength %.2f  rain %.2f  sway %.2f m  |  trees %d  plants %d  flags %d  |  shaders %d (rigid trunk %d)%s",
              w.wind, w.rain, w.amp, w.models[1], w.models[2], w.models[3], w.patched, w.trunkVariants, w.failed ? "  FAILED SOME" : "");
     *col = (models > 0 && w.patched > 0) ? kOk : kWarn;   // hooked but nothing drawn with wind yet (still loading / no vegetation near)
 }
@@ -55,7 +55,7 @@ inline void DrawPanel(bool windOn, bool shadowOn, bool* overlay, float fontPx)
     ImGui::BeginChild("##livelog", ImVec2(0, fontPx * 14.f), true, ImGuiWindowFlags_HorizontalScrollbar);
     if (filter == 2)
     {
-        static const char* kName[PS_LOGSLOT_COUNT] = { "WIND", "(unused)", "SHADOWS", "SUN", "DEPTH OF FIELD" };
+        static const char* kName[PS_LOGSLOT_COUNT] = { "WIND", "SHADOWS", "SUN", "DEPTH OF FIELD" };
         for (int i = 0; i < PS_LOGSLOT_COUNT; ++i)
         {
             ImGui::TextDisabled("%s", kName[i]);

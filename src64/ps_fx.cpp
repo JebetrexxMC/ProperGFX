@@ -361,7 +361,7 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     g_passes = 0;
     const int tm = s.hdr ? s.tonemap : TM_OFF;
     const bool wantRays   = s.sunRays && s.sunRaysIntensity > 0.01f && fi.sunVis > 0.01f;
-    const bool wantFlare  = s.lensFlare && s.lensFlareIntensity > 0.01f;
+    const bool wantFlare  = s.lensFlare && s.lensFlareIntensity > 0.01f && fi.sunVis > 0.01f;   // 1.6.11: never at night (it drew rings from the moon)
     const bool wantBloomFx = s.bloom && s.bloomIntensity.v > 0.01f;
     const bool wantBloomTex = wantBloomFx || wantRays || wantFlare;
     const bool wantDof    = s.tiltShift && (s.tiltStrength > 0.01f || (s.dofUnderwater > 0.01f && fi.underwater > 0.01f));
@@ -547,7 +547,7 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     Set4(P, "uA", fi.time, s.exposure.v, k, 0.f);
     Set4(P, "uB", conEff, satEff, s.vibrance, s.gamma);
     Set4(P, "uC", s.temperature, s.tint, s.lift, s.gain);
-    Set4(P, "uD", wantBloomFx ? s.bloomIntensity.v : 0.f, wantRays ? s.sunRaysIntensity : 0.f, wantFlare ? s.lensFlareIntensity : 0.f, (G.bwLevels > 0) ? kWideBloomGain : 1.6f);
+    Set4(P, "uD", wantBloomFx ? s.bloomIntensity.v : 0.f, wantRays ? s.sunRaysIntensity : 0.f, wantFlare ? s.lensFlareIntensity * fi.sunVis : 0.f, (G.bwLevels > 0) ? kWideBloomGain : 1.6f);
     Set4(P, "uE", s.vignetteStrength.v, s.vignetteSize, s.grainStrength, s.chromaticStrength);
     Set4(P, "uF", s.casStrength, wantDof ? s.tiltStrength : 0.f, wantUnder ? fi.underwater * s.underwaterStrength : 0.f, s.lutAmount);
     Set4(P, "uG", s.celAmount, s.celLevels, s.outlineStrength, s.outlineThreshold);

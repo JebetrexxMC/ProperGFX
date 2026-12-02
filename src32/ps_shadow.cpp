@@ -335,7 +335,10 @@ void Replay()
         if (!G.stats.seen) snprintf(n, sizeof(n), "no world draws captured: no draw call reached the capture (source %s)", G.stats.captureSource == 2 ? "glDrawElements" : "rqDrawIndexed");
         else snprintf(n, sizeof(n), "no world draws captured: %d calls all rejected (shader %d, no program %d, no depth write %d, blend %d, no IBO %d, format %d, mode %d, stale %d)",
                       G.stats.seen, G.stats.rejNoShaderInfo, G.stats.rejNoProgram, G.stats.rejNoDepthWrite, G.stats.rejBlend, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejMode, G.stats.rejStale);
-        Note(n); return;
+        // 1.6.11: a loading / menu frame (only a handful of HUD / sky draws, none writes depth) is normal - status only, not logged,
+        //   and the last shadow map stays published (no flicker)
+        if (G.stats.seen < 50) snprintf(G.stats.note, sizeof(G.stats.note), "%s", n); else Note(n);
+        return;
     }
     if (!G.haveCam) { Note("camera uniform not found"); return; }
 

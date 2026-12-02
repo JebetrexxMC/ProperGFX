@@ -135,6 +135,7 @@ static inline void clampDN(DN& d, float a, float b) { d.day = clampf(d.day, a, b
 
 static void Sanitize(PSSettings& s)
 {
+    s.shadows = true;   // 1.6.11: Shadow is always on - `[Shadow] Enabled = 0` is ignored
     s.tonemap = s.tonemap < 0 ? 0 : (s.tonemap > 5 ? 5 : s.tonemap);
     s.quality = s.quality < 0 ? 0 : (s.quality > 4 ? 4 : s.quality);
     s.aoMode = (s.aoMode < 0 || s.aoMode > 2) ? AO_HBAO : s.aoMode;
@@ -143,7 +144,6 @@ static void Sanitize(PSSettings& s)
     s.contactLength = clampf(s.contactLength, 0.1f, 3.f); s.contactStrength = clampf(s.contactStrength, 0.f, 1.f);
     clampDN(s.volFogDensity, 0.f, 2.f); s.volFogFalloff = clampf(s.volFogFalloff, 0.02f, 2.f); s.volGodrays = clampf(s.volGodrays, 0.f, 2.f);
     s.headlightStrength = clampf(s.headlightStrength, 0.f, 2.f);
-    s.cloudCoverage = clampf(s.cloudCoverage, 0.f, 1.f); s.cloudDensity = clampf(s.cloudDensity, 0.f, 2.f); s.cloudSpeed = clampf(s.cloudSpeed, 0.f, 5.f);
     s.pbrSkyBlend = clampf(s.pbrSkyBlend, 0.f, 1.f); s.auroraStrength = clampf(s.auroraStrength, 0.f, 2.f);
     s.ssrStrength = clampf(s.ssrStrength, 0.f, 1.f); s.ssrDry = clampf(s.ssrDry, 0.f, 1.f);
     s.puddles = clampf(s.puddles, 0.f, 1.f); s.ripples = clampf(s.ripples, 0.f, 1.f);
@@ -188,8 +188,6 @@ static void Sanitize(PSSettings& s)
     for (float& p : s.glslParam) p = clampf(p, -1.f, 1.f);
     s.uiScale = clampf(s.uiScale, 0.6f, 2.f); s.uiSoundVol = clampf(s.uiSoundVol, 0.f, 1.f);
     s.windIntensity = clampf(s.windIntensity, 0.f, 3.f); s.windSpeed = clampf(s.windSpeed, 0.1f, 3.f); s.windRainBoost = clampf(s.windRainBoost, 0.f, 3.f);
-    s.skyCloudOpacity = clampf(s.skyCloudOpacity, 0.f, 1.f); s.skyCloudCoverage = clampf(s.skyCloudCoverage, 0.f, 1.f); s.skyCloudSpeed = clampf(s.skyCloudSpeed, 0.f, 5.f);
-    s.skyCloudQuality = s.skyCloudQuality < 0 ? 0 : (s.skyCloudQuality > 2 ? 2 : s.skyCloudQuality);
     s.dynLightStrength = clampf(s.dynLightStrength, 0.f, 3.f); s.dynLightRange = clampf(s.dynLightRange, 0.3f, 3.f);
     s.beamStrength = clampf(s.beamStrength, 0.f, 2.f); s.glareStrength = clampf(s.glareStrength, 0.f, 2.f); s.wetStreaks = clampf(s.wetStreaks, 0.f, 2.f);
     s.moonLight = clampf(s.moonLight, 0.f, 2.f); s.moonShadowStrength = clampf(s.moonShadowStrength, 0.f, 1.f);
@@ -314,7 +312,7 @@ void PS_ApplyQuality(PSSettings& s, int q)
     {
         case Q_LOW:
             s.autoExp = false; s.bloom = false; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = false;
-            s.shadows = false;                      // Low = fast and smooth: no shadows, no bloom, no sun rays, no deferred lighting
+            s.shadows = true;                       // 1.6.11: Low keeps Shadow (always on); no no bloom, no sun rays, no deferred lighting
             s.fxaaStrength = 0.7f; s.shadowRes = 2; s.shadowEvery = 6; s.shadowDist = 50.f;
             s.deferredOn = false; s.taaOn = false; s.fsrOn = false;
             s.dynLightsOn = false; s.beamsOn = false; s.glareOn = false; s.wetStreaksOn = false; s.moonShadows = false; s.moonRaysOn = false; s.starsOn = false; s.carRainOn = false; break;
@@ -325,7 +323,7 @@ void PS_ApplyQuality(PSSettings& s, int q)
             s.shadowPcss = false; s.shadowBlurOn = true; s.shadowCascades = 2;
             s.deferredOn = true; s.deferredHalf = true; s.aoOn = true; s.aoMode = AO_SSAO; s.skylightOn = true; s.ambientOn = true;
             s.contactOn = false; s.volFogOn = true; s.volGodrays = 0.f; s.ssrOn = true; s.ssrDry = 0.f; s.rainSurfOn = true; s.rainFallOn = true;
-            s.causticsOn = true; s.cloudsOn = false; s.pbrSkyOn = false; s.taaOn = false; s.fsrOn = false;
+            s.causticsOn = true; s.pbrSkyOn = false; s.taaOn = false; s.fsrOn = false;
             s.dynLightsOn = true; s.dynLightShadows = false; s.beamsOn = true; s.glareOn = false; s.wetStreaksOn = true; s.moonLightOn = true; s.moonShadows = false;
             s.moonRaysOn = false; s.starsOn = true; s.cityGlowOn = true; s.carRainOn = true; s.carRainQuality = 0; s.giQuality = 0; s.aoMultiBounce = false; break;
         case Q_HIGH:
@@ -335,7 +333,7 @@ void PS_ApplyQuality(PSSettings& s, int q)
             s.shadowPcss = true; s.shadowBlurOn = true; s.shadowCascades = 2;
             s.deferredOn = true; s.deferredHalf = true; s.aoOn = true; s.aoMode = AO_HBAO; s.skylightOn = true; s.ambientOn = true;
             s.contactOn = true; s.volFogOn = true; s.volGodrays = 0.8f; s.ssrOn = true; s.ssrDry = 0.12f; s.rainSurfOn = true; s.rainFallOn = true;
-            s.causticsOn = true; s.cloudsOn = false; s.pbrSkyOn = false; s.taaOn = false; s.fsrOn = false;
+            s.causticsOn = true; s.pbrSkyOn = false; s.taaOn = false; s.fsrOn = false;
             s.dynLightsOn = true; s.dynLightShadows = true; s.beamsOn = true; s.glareOn = true; s.wetStreaksOn = true; s.moonLightOn = true; s.moonShadows = true;
             s.moonRaysOn = true; s.starsOn = true; s.cityGlowOn = true; s.carRainOn = true; s.carRainQuality = 1; s.giQuality = 1; s.aoMultiBounce = true; break;
         case Q_ULTRA:
@@ -345,7 +343,7 @@ void PS_ApplyQuality(PSSettings& s, int q)
             s.shadowPcss = true; s.shadowBlurOn = true; s.shadowCascades = 4;
             s.deferredOn = true; s.deferredHalf = false; s.aoOn = true; s.aoMode = AO_SSGI; s.skylightOn = true; s.ambientOn = true;
             s.contactOn = true; s.volFogOn = true; s.volGodrays = 1.0f; s.ssrOn = true; s.ssrDry = 0.18f; s.rainSurfOn = true; s.rainFallOn = true;
-            s.causticsOn = true; s.cloudsOn = false; s.pbrSkyOn = true; s.taaOn = true; s.fsrOn = false; s.fxaa = false;
+            s.causticsOn = true; s.pbrSkyOn = true; s.taaOn = true; s.fsrOn = false; s.fxaa = false;
             s.dynLightsOn = true; s.dynLightShadows = true; s.beamsOn = true; s.glareOn = true; s.wetStreaksOn = true; s.moonLightOn = true; s.moonShadows = true;
             s.moonRaysOn = true; s.starsOn = true; s.cityGlowOn = true; s.carRainOn = true; s.carRainQuality = 2; s.giQuality = 2; s.aoMultiBounce = true; break;
     }

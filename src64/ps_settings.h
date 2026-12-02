@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.11"
+#define PS_VERSION     "1.6.12"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #define PS_BUTTON_HIDDEN_BELOW 0.06f            // 64-bit: anything below = 0 = invisible (an old 0.05 from the 32-bit range included)
@@ -180,8 +180,6 @@ struct PSSettings
     float volFogFalloff = 0.35f, volGodrays = 0.8f;
     bool  headlightsOn = false;      // [VolumetricHeadlights] experimental: light cones of the player's vehicle at night
     float headlightStrength = 0.6f;
-    bool  cloudsOn     = false;      // [VolumetricClouds] ray-marched cloud layer over the sky pixels
-    float cloudCoverage = 0.45f, cloudDensity = 0.8f, cloudSpeed = 1.0f;
     bool  pbrSkyOn     = false;      // [PBRSky] Rayleigh / Mie sky from the sun vector, blended over the game's sky
     float pbrSkyBlend  = 0.45f;
     bool  auroraOn     = false;      // [Aurora] borealis at night (sky pixels)
@@ -257,7 +255,6 @@ struct PSSettings
     bool  windOn = true; float windIntensity = 1.0f, windSpeed = 1.0f, windRainBoost = 1.0f;
     bool  windTrees = true, windPlants = true, windFlex = true, windDebug = false;
     // ---- 1.6.5 [Clouds] own ray-marched cloud layer drawn right after the game's sky (common/ps_clouds.h) ----
-    bool  skyCloudsOn = false; float skyCloudOpacity = 0.6f, skyCloudCoverage = 0.5f, skyCloudSpeed = 1.0f; int skyCloudQuality = 1;   // 1.6.9: cloud module removed (fields kept only so old code paths compile)
     // ---- 1.6.5 [Log] ----
     bool  logOverlay = false;      // 1.6.6: wind / clouds status drawn on screen while playing
     bool  logVerbose = false;      // more lines in tyfmcgfx_log.txt (every patched shader, every wind model)

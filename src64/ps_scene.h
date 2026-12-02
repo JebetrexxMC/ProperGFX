@@ -13,7 +13,7 @@
 #include <GLES2/gl2.h>
 #include <stdint.h>
 
-enum PSSceneEvent { PS_EV_BEFORE_SCENE = 1, PS_EV_AFTER_SCENE = 2, PS_EV_TAG = 3, PS_EV_POST = 4, PS_EV_CLOUDS = 5 };   // 1.6.5: CLOUDS = right after CClouds::RenderBackground
+enum PSSceneEvent { PS_EV_BEFORE_SCENE = 1, PS_EV_AFTER_SCENE = 2, PS_EV_TAG = 3, PS_EV_POST = 4 };
 // 1.5.0: PS_EV_POST is posted by the CPostEffects::MobileRender hook (game thread) = the 3D world and its effects are done, the HUD /
 // radar / menus are not drawn yet: TyFMCGFX's post effects run there, on the scene target, so menus and the pause menu are never touched.
 // 1.4.6: PS_EV_TAG carries an entity kind (PSDrawKind) in `arg`: posted by the CEntity::Render hook before (kind) and after (0)

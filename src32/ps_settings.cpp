@@ -90,6 +90,7 @@ static inline void clampDN(DN& d, float a, float b) { d.day = clampf(d.day, a, b
 
 static void Sanitize(PSSettings& s)
 {
+    s.shadows = true;   // 1.6.11: Shadow is always on - `[Shadow] Enabled = 0` is ignored
     s.tonemap = s.tonemap < 0 ? 0 : (s.tonemap > 5 ? 5 : s.tonemap);
     s.quality = s.quality < 0 ? 0 : (s.quality > 3 ? 3 : s.quality);
     s.dofMode = (s.dofMode < 0 || s.dofMode > 2) ? 2 : s.dofMode; s.dofFocusDist = clampf(s.dofFocusDist, 0.f, 500.f); s.dofAperture = clampf(s.dofAperture, 0.2f, 3.f);
@@ -124,8 +125,6 @@ static void Sanitize(PSSettings& s)
     s.lutAmount = clampf(s.lutAmount, 0.f, 1.f);
     s.uiScale = clampf(s.uiScale, 0.6f, 2.f); s.uiSoundVol = clampf(s.uiSoundVol, 0.f, 1.f);
     s.windIntensity = clampf(s.windIntensity, 0.f, 3.f); s.windSpeed = clampf(s.windSpeed, 0.1f, 3.f); s.windRainBoost = clampf(s.windRainBoost, 0.f, 3.f);
-    s.skyCloudOpacity = clampf(s.skyCloudOpacity, 0.f, 1.f); s.skyCloudCoverage = clampf(s.skyCloudCoverage, 0.f, 1.f); s.skyCloudSpeed = clampf(s.skyCloudSpeed, 0.f, 5.f);
-    s.skyCloudQuality = s.skyCloudQuality < 0 ? 0 : (s.skyCloudQuality > 2 ? 2 : s.skyCloudQuality);
 }
 
 static int EnumFind(const Field& f, const char* v)
@@ -238,7 +237,7 @@ void PS_ApplyQuality(PSSettings& s, int q)
     {
         case Q_LOW:
             s.autoExp = false; s.bloom = false; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = false;
-            s.shadows = false;                      // Low = fast and smooth: no shadows, no bloom, no sun rays
+            s.shadows = true;                       // 1.6.11: Low keeps Shadow (always on); no no bloom, no sun rays
             s.fxaaStrength = 0.7f; s.shadowRes = 2; s.shadowEvery = 6; s.shadowDist = 50.f; break;
         case Q_MEDIUM:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = false; s.cas = true; s.vignette = true;

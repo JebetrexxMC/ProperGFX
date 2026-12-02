@@ -12,7 +12,7 @@
 #pragma once
 #include <stdint.h>
 
-enum PSRqEvent { PSRQ_AFTER_SCENE = 2, PSRQ_POST = 4, PSRQ_CLOUDS = 5 };   // 1.6.5: CLOUDS = right after CClouds::RenderBackground
+enum PSRqEvent { PSRQ_AFTER_SCENE = 2, PSRQ_POST = 4 };
 typedef void (*PSRqHandler)(int ev);
 typedef void* (*PSRqLookup)(const char* name);
 

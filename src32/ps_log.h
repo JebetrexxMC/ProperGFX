@@ -19,7 +19,7 @@ inline char* PS_LogFilePath() { static char p[640] = ""; return p; }   // one bu
 inline int&  PS_LogLines()    { static int n = 0; return n; }
 // 1.6.6: the last lines are also kept in memory, so the mod menu (Status > Live log) and the on-screen status can show them on the
 // phone without opening the file. The newest periodic wind / clouds / shadows / sun / DoF status lines are kept in their own slots.
-enum { PS_LOGSLOT_WIND, PS_LOGSLOT_CLOUDS, PS_LOGSLOT_SHADOWS, PS_LOGSLOT_SUN, PS_LOGSLOT_DOF, PS_LOGSLOT_COUNT };
+enum { PS_LOGSLOT_WIND, PS_LOGSLOT_SHADOWS, PS_LOGSLOT_SUN, PS_LOGSLOT_DOF, PS_LOGSLOT_COUNT };
 #define PS_LOGMEM_LINES 120
 struct PSLogMem
 {
@@ -34,7 +34,6 @@ inline PSLogMem& PS_LogMem() { static PSLogMem m; return m; }
 static inline int PS_LogSlotOf(const char* line)
 {
     if (!strncmp(line, "wind: hooked=", 13))   return PS_LOGSLOT_WIND;
-    if (!strncmp(line, "clouds: hooked=", 15)) return PS_LOGSLOT_CLOUDS;
     if (!strncmp(line, "shadows: on=", 12))    return PS_LOGSLOT_SHADOWS;
     if (!strncmp(line, "sun: ", 5))            return PS_LOGSLOT_SUN;
     if (!strncmp(line, "dof: enabled=", 13))   return PS_LOGSLOT_DOF;

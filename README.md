@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.11 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.12 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -14,6 +14,13 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.12 - ring arcs in the night sky fixed (lens flare), Shadow can no longer be switched off
+* **The curved ring / circle marks in the sky were the lens flare, not clouds**: the flare had a "halo" pass that sampled the glow at a fixed radius around the screen centre and wrapped around the screen edges. At night the bright moon and street lights turned that into thin curved rings across the sky (your screenshot, and the "lens flare at night"). The halo and the wrap-around are removed. The flare now only runs while the sun is actually on screen, and it fades with the sun. It never runs at night.
+* **Every cloud remnant removed**: the code was compared against 1.6.4 (before the 1.6.5 wind + cloud update). The last cloud enums, settings fields and the live-log slot are gone from both builds. Together with 1.6.11 (64-bit sky shader clouds removed), nothing cloud-related is left. The 1.6.5 wind code that bent the power cables was fixed in 1.6.11.
+* **Why Shadow did not cast in your 1.6.11 log**: the log shows `config: Shadow Enabled=0` and `shadows: on=0`, so Shadow was switched off in the ini (the Low preset and the menu toggle could do that). Shadow is now always on. `[Shadow] Enabled = 0` is ignored, the Low preset keeps it, and the menu row cannot turn it off.
+* **Fewer "all rejected" lines**: loading and menu frames only have a handful of HUD / sky draws, none of which writes depth. They are no longer logged as "no world draws captured ... all rejected", and the last shadow map stays in place, so it does not flicker.
+* Target FPS stays at 30 by default (the 33.3 ms budget in the log).
 
 ## 1.6.11 - no more bent cables in the sky, Shadow always on (moon at night), 64-bit menu fix
 * **Bent bright arcs in the sky (your screenshot)**: they were the overhead power / phone cables. The wind "flex" shader moved and lit them, so they bent into bright curves. This was the wind code, not leftover cloud code. Cables (`wire`, `rope`, `cable`, `telpole`, `telwire`, `telewire` models) are now drawn exactly as the game draws them. Flags, banners and wash lines still sway.

@@ -300,7 +300,9 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     const bool shPrev = s.shadows;
-    const bool shOpen = FeatureBegin("Shadow - real sun shadows (game clock + timecyc.dat)", &s.shadows);
+    s.shadows = true;   // 1.6.11: Shadow is always on (the ini / menu / Low preset used to switch it off: "on=0" in the log)
+    const bool shOpen = FeatureBegin("Shadow - sun / moon shadows (always on)", &s.shadows);
+    s.shadows = true;
     if (!shPrev && s.shadows) s.shadowRetry = true;      // switching shadows on also clears safe mode
     if (shOpen)
     {
