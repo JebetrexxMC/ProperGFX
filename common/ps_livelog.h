@@ -5,7 +5,14 @@
 #include "imgui.h"
 #include "ps_log.h"
 #include "ps_wind.h"
-#include "ps_shadow.h"      // per build (src32 / src64)
+#if __has_include("ps_dynshadow.h")
+#include "ps_dynshadow.h"   // src32: Dynamic Shadow (1.6.13)
+#else
+#include "ps_shadow.h"      // src64
+#endif
+#ifndef PS_SHADOW_LABEL
+#define PS_SHADOW_LABEL "Shadow"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <float.h>
@@ -30,9 +37,9 @@ inline void WindLine(bool enabled, char* out, int n, ImVec4* col)
 inline void ShadowLine(bool enabled, char* out, int n, ImVec4* col)
 {   // 1.6.9: the cloud module is gone - the second line is the real sun Shadow
     const PSShadowStats& h = Shadow_Stats();
-    if (!enabled)            { snprintf(out, n, "Shadow: off (Enabled = 0)"); *col = kWarn; return; }
-    if (h.ready && h.fade > 0.01f) { snprintf(out, n, "Shadow: ON  every frame  |  casters %d  map %d px  strength %.0f%%", h.replayed, h.resolution, h.fade * 100.f); *col = kOk; return; }
-    snprintf(out, n, "Shadow: waiting - %s", h.note[0] ? h.note : "first frame"); *col = kWarn;
+    if (!enabled)            { snprintf(out, n, PS_SHADOW_LABEL ": off (Enabled = 0)"); *col = kWarn; return; }
+    if (h.ready && h.fade > 0.01f) { snprintf(out, n, PS_SHADOW_LABEL ": ON  every frame  |  casters %d  map %d px  strength %.0f%%", h.replayed, h.resolution, h.fade * 100.f); *col = kOk; return; }
+    snprintf(out, n, PS_SHADOW_LABEL ": waiting - %s", h.note[0] ? h.note : "first frame"); *col = kWarn;
 }
 
 // Status page section
@@ -69,7 +76,7 @@ inline void DrawPanel(bool windOn, bool shadowOn, bool* overlay, float fontPx)
         for (int k = 0; k < m.count; ++k)
         {
             const char* ln = m.ring[(first + k) % PS_LOGMEM_LINES];
-            if (filter == 1) { const char* body = strchr(ln, ']'); body = body ? body + 2 : ln; if (strncmp(body, "wind", 4) && strncmp(body, "shadows", 7) && strncmp(body, "sun:", 4)) continue; }
+            if (filter == 1) { const char* body = strchr(ln, ']'); body = body ? body + 2 : ln; if (strncmp(body, "wind", 4) && strncmp(body, "shadows", 7) && strncmp(body, "dynamic shadow", 14) && strncmp(body, "sun:", 4)) continue; }
             const char* body = strchr(ln, ']'); body = body ? body + 2 : ln;
             const bool bad = strstr(body, "MISSING") || strstr(body, "FAILED") || strstr(body, "failed") || strstr(body, "disabled") || strstr(body, "OFF");
             if (bad) ImGui::PushStyleColor(ImGuiCol_Text, kWarn);

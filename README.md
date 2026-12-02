@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.12 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.13 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -8,12 +8,30 @@
 For **AML 1.4.0** with **FLA 7.6** (no address patches, everything is hooked by exported symbol name). Uses [SAUtils](https://github.com/ThirtyFoxMCx00E1/SAUtils) when installed (optional).
 Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shader Mobile* (`libProperShader32/64.so`, 1.3 and older).
 
+## Features
+* Flexible graphics configuration for any device;
+* Even the lower presets maintain good visual quality;
+* Modular structure—can be combined with other mods (textures, UI, vehicles).
+
+## Compatibility
+* It works best with clean game files;
+* It is recommended to use only one main graphics mod at a time;
+* Adjust the in-game settings to match the selected preset.
+
 ## Install
 1. Copy `libTyFMCGFX32.so` (GTA SA 2.00) **or** `libTyFMCGFX64.so` (GTA SA 2.10) into the AML `mods` folder. **Delete the old `libProperGFX32.so` / `libProperGFX64.so`** so the mod is not loaded twice.
 2. Optional: copy the `files/TyFMCGFX` folder from the zip into `Android/data/com.rockstargames.gtasa/files/` (example LUTs only - the shaders are inside the `.so`).
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.13 - Dynamic Shadow (32-bit), flexible presets, GTA V style look, compatibility check
+* **Shadow module replaced by Dynamic Shadow (32-bit only)**: the old Shadow module, its caster cache and its receiver filter are removed. The new module is `ps_dynshadow.cpp`, and the name is back to "Dynamic Shadow" in the menu, the log and the ini (`[DynamicShadow]`; an old `[Shadow]` or `[DynamicShadows]` section is read automatically). It stays always on: sun by day, moon at night.
+* **Smooth and light for low-end phones**: only the casters the game draws this frame are used, so you no longer get stale, ghost or popping shadows from remembered objects. Casters are drawn nearest first with a budget per preset (`MaxCasters`: Low 900, Medium 1500, High 2500), and casters outside the shadow-map square are skipped. The receiver now uses a smooth bilinear-weighted 4-tap filter for soft, stable edges, at the same cost as the old 4-tap box. The map stays 2048 px.
+* **Flexible graphics configuration for any device**: the Low / Medium / High presets now differ only in the costly passes. Low still keeps the tonemap, colour grading, FXAA, a light bloom, the vignette and Dynamic Shadow (45 m, 900 casters), so it keeps good visual quality.
+* **Modular / compatibility check**: about 15 s after start, the mod lists other main graphics mods loaded into the game (Real Shadow Sun, SkyGFX, ZyZGfx, ProperGraphics, ENB / ReShade ports and similar). It writes them to the log (`compat: ...`) and shows a warning in the menu. Texture, UI and vehicle mods work fine next to TyFMCGFX.
+* **New Look "GTA V style" (32-bit)**: GTA V's shaders are Rockstar's compiled DX11 bytecode inside the game files. They are not in the linked repositories: gta5-shadermanager is a tool that unpacks shaders from your own PC copy, and gta-v-data-dumps only has name lists. So this look is our own GLSL, modelled on how GTA V renders Los Santos: a neutral filmic curve, warm sun, light smog haze, moderate wide bloom, glossy wet roads, sun shafts and flare, light sharpening, and no gameplay depth of field.
+* 64-bit is unchanged.
 
 ## 1.6.12 - ring arcs in the night sky fixed (lens flare), Shadow can no longer be switched off
 * **The curved ring / circle marks in the sky were the lens flare, not clouds**: the flare had a "halo" pass that sampled the glow at a fixed radius around the screen centre and wrapped around the screen edges. At night the bright moon and street lights turned that into thin curved rings across the sky (your screenshot, and the "lens flare at night"). The halo and the wrap-around are removed. The flare now only runs while the sun is actually on screen, and it fades with the sun. It never runs at night.

@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.12"
+#define PS_VERSION     "1.6.13"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -124,6 +124,7 @@ struct PSSettings
     float shadowStrength = 0.55f;
     int   shadowRes    = 2;          // 0 = 512, 1 = 1024, 2 = 2048 (1.6.11 default 2048, like Real Shadow Sun)
     float shadowDist   = 60.f;       // metres around the camera covered by the map (1.6.11: 60 like RSS Radius, sharper)
+    int   shadowCasters = 1500;      // 1.6.13 Dynamic Shadow: max casters per map (nearest first; Low 900 / Medium 1500 / High 2500)
     int   shadowEvery  = 3;          // re-render the map every N frames (world is static, sun moves slowly)
     float shadowSoft   = 1.0f;       // PCF radius multiplier
     float shadowBias   = 1.0f;       // bias multiplier

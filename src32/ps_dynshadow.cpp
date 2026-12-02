@@ -1,5 +1,5 @@
 #include <cmath>
-#include "ps_shadow.h"
+#include "ps_dynshadow.h"
 #include "ps_lightdir.h"
 #include "ps_replay_guard.h"
 #include "ps_log.h"
@@ -44,7 +44,7 @@ struct ShadowState
     // capture
     std::vector<Draw> draws;
     std::vector<FboInfo> fbos;                         // per render target seen during the capture frame (the main scene = the one with the most world draws)
-    std::unordered_map<uint64_t, CEntry> cache; std::vector<CEntry*> list; uint32_t captureId = 0;
+    std::vector<CEntry*> list; uint32_t captureId = 0;
     std::vector<CEntry> temp;                          // 1.4.6: this capture's non-cacheable casters (dynamic buffers)
     const int* atFunc = nullptr; const float* atRef = nullptr; bool bufTracking = false;
     std::unordered_map<GLuint, PInfo> progs;
@@ -112,7 +112,7 @@ void Note(const char* t)
     static char s_last[96] = ""; static int s_n = 0;
     // 1.6.7: notes with live numbers ("... 532 calls all rejected ...") are compared by their first 30 characters, so they are not
     // logged every frame; the periodic "shadows:" status line carries the numbers
-    if (s_n < 40 && strncmp(s_last, t, 30) != 0) { snprintf(s_last, sizeof(s_last), "%s", t); ++s_n; PS_FileLog("shadows: %s", t); }
+    if (s_n < 40 && strncmp(s_last, t, 30) != 0) { snprintf(s_last, sizeof(s_last), "%s", t); ++s_n; PS_FileLog("dynamic shadow: %s", t); }
 }
 
 bool Compile(GLuint& out, GLenum type, const char* src)
@@ -238,20 +238,8 @@ uint64_t DrawKey(const Draw& d)
     return h;
 }
 
-// probably drawn by the game if it existed: well inside the view frustum and close
-bool ProbablyDrawn(const FboInfo& f, const float p[3], const float cam[3])
-{
-    const float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
-    if (dx * dx + dy * dy + dz * dz > 110.f * 110.f) return false;
-    float v[4], c[4];
-    for (int r = 0; r < 4; ++r) v[r] = f.view[r] * p[0] + f.view[4 + r] * p[1] + f.view[8 + r] * p[2] + f.view[12 + r];
-    for (int r = 0; r < 4; ++r) c[r] = f.proj[r] * v[0] + f.proj[4 + r] * v[1] + f.proj[8 + r] * v[2] + f.proj[12 + r] * v[3];
-    return c[3] > 0.f && fabsf(c[0]) < 0.9f * c[3] && fabsf(c[1]) < 0.9f * c[3];
-}
-
-// 1.4.6: this capture's draws + remembered static casters -> a SORTED list (this capture first, then nearest first), so the replay cap always
-// drops the same far casters (1.4.5 used the hash-map order = random casters popping on / off). Remembered casters die when the game rewrote /
-// freed their buffers, when they are far behind, or when they are in front of the camera and the game stopped drawing them.
+// 1.6.13 Dynamic Shadow: ONLY this frame's draws are cast (the old cross-frame caster cache is gone - it was the source of stale /
+// ghost / popping casters). Sorted nearest first so the per-preset caster budget always drops the same far casters.
 void Commit()
 {
     G.list.clear(); G.temp.clear(); G.haveCam = false;
@@ -262,68 +250,19 @@ void Commit()
     for (const FboInfo& f : G.fbos) if (&f != main) G.stats.otherTargets += f.n;
     if (main->haveCam) { memcpy(G.cam, main->cam, sizeof(G.cam)); G.haveCam = true; }
     ++G.captureId;
-    const double now = NowMs();
     G.temp.reserve(G.draws.size());
     for (const Draw& d : G.draws)
     {
         if (d.fbo != main->id) continue;
-        if (!d.cacheable)
-        {
-            G.temp.emplace_back(); CEntry& e = G.temp.back();
-            e.d = d; e.seen = now; e.hits = 1; e.seenCapture = G.captureId; e.temp = true;
-            continue;
-        }
-        const uint64_t k = DrawKey(d);
-        auto it = G.cache.find(k);
-        if (it == G.cache.end()) { it = G.cache.emplace(k, CEntry()).first; it->second.key = k; }
-        CEntry& e = it->second;
-        if (e.seenCapture != G.captureId) ++e.hits;
-        e.d = d; e.seen = now; e.miss = 0; e.seenCapture = G.captureId; e.dead = false;
+        G.temp.emplace_back(); CEntry& e = G.temp.back();
+        e.d = d; e.seenCapture = G.captureId; e.temp = true;
+        const float dx = d.obj[12] - G.cam[0], dy = d.obj[13] - G.cam[1], dz = d.obj[14] - G.cam[2];
+        e.dist2 = dx * dx + dy * dy + dz * dz;
     }
-    const float keepR = G.s.shadowDist * 1.5f + 260.f;
-    int kept = 0;
-    for (auto it = G.cache.begin(); it != G.cache.end();)
-    {
-        CEntry& e = it->second;
-        bool erase = e.dead;
-        if (!erase && e.seenCapture != G.captureId)
-        {
-            const float dx = e.d.obj[12] - G.cam[0], dy = e.d.obj[13] - G.cam[1], dz = e.d.obj[14] - G.cam[2];
-            const uint32_t gu = e.d.uv.vbo ? BufGen(e.d.uv.vbo) : e.d.uvGen;
-            if (BufGen(e.d.pos.vbo) != e.d.vboGen || BufGen(e.d.ibo) != e.d.iboGen || gu != e.d.uvGen) erase = true;   // the game rewrote / freed the mesh
-            else if (e.hits < 2) erase = true;                                   // seen once and gone: a moving object
-            else if (now - e.seen > 20000.0) erase = true;                       // not seen for 20 s
-            else if (G.haveCam && dx * dx + dy * dy + dz * dz > keepR * keepR) erase = true;
-            else if (main->haveVP && main->haveCam && ProbablyDrawn(*main, &e.d.obj[12], main->cam) && ++e.miss >= 2) erase = true;   // in front of us, not drawn: gone
-            else ++kept;
-        }
-        if (erase) { it = G.cache.erase(it); continue; }
-        ++it;
-    }
-    if ((int)G.cache.size() > kMaxCache)
-    {
-        std::vector<std::pair<double, uint64_t>> age; age.reserve(G.cache.size());
-        for (auto& kv : G.cache) if (kv.second.seenCapture != G.captureId) age.emplace_back(kv.second.seen, kv.first);
-        std::sort(age.begin(), age.end());
-        const size_t drop = std::min(age.size(), G.cache.size() - (size_t)(kMaxCache * 9 / 10));
-        for (size_t i = 0; i < drop; ++i) G.cache.erase(age[i].second);
-    }
-    G.list.reserve(G.cache.size() + G.temp.size());
+    G.list.reserve(G.temp.size());
     for (CEntry& e : G.temp) G.list.push_back(&e);
-    for (auto& kv : G.cache) G.list.push_back(&kv.second);
-    for (CEntry* e : G.list)
-    {
-        const float dx = e->d.obj[12] - G.cam[0], dy = e->d.obj[13] - G.cam[1], dz = e->d.obj[14] - G.cam[2];
-        e->dist2 = dx * dx + dy * dy + dz * dz;
-    }
-    const uint32_t cid = G.captureId;
-    std::sort(G.list.begin(), G.list.end(), [cid](const CEntry* a, const CEntry* b) {
-        const bool fa = a->seenCapture == cid, fb = b->seenCapture == cid;
-        if (fa != fb) return fa;
-        if (a->dist2 != b->dist2) return a->dist2 < b->dist2;
-        return a->key < b->key;
-    });
-    G.stats.cacheSize = (int)G.cache.size(); G.stats.cacheKept = kept;
+    std::stable_sort(G.list.begin(), G.list.end(), [](const CEntry* a, const CEntry* b) { return a->dist2 < b->dist2; });
+    G.stats.cacheSize = 0; G.stats.cacheKept = 0;
 }
 
 void Replay()
@@ -416,7 +355,9 @@ void Replay()
     std::unordered_map<GLuint, GLint> iboSize, vboSize;
     const float reach = R * 1.5f + 160.f;                      // objects can be large: generous distance cull
     int drawn = 0, rej = 0, errs = 0, fromCache = 0;
-    const int kMaxReplay = 5200;
+    const int kMaxReplay = G.s.shadowCasters < 200 ? 200 : (G.s.shadowCasters > 5000 ? 5000 : G.s.shadowCasters);   // 1.6.13 per-preset budget
+    // 1.6.13 light-space cull: a caster whose origin is far outside the shadow map square cannot throw a shadow into it
+    const float lsLim = 1.f + 80.f / (R > 10.f ? R : 10.f);
     psrg::IsolateAttribs(1, 8);                                  // 1.6.1: the game's other attributes must not be fetched for our draws
     for (CEntry* ep : G.list)
     {
@@ -425,6 +366,11 @@ void Replay()
         const bool fresh = e.seenCapture == G.captureId;           // drawn by the game this frame (otherwise: remembered)
         const float dx = d.obj[12] - G.cam[0], dy = d.obj[13] - G.cam[1], dz = d.obj[14] - G.cam[2];
         if (dx * dx + dy * dy + dz * dz > reach * reach) { ++rej; ++G.stats.rejDistance; continue; }
+        {
+            const float lx = vp[0] * d.obj[12] + vp[4] * d.obj[13] + vp[8] * d.obj[14] + vp[12];
+            const float ly = vp[1] * d.obj[12] + vp[5] * d.obj[13] + vp[9] * d.obj[14] + vp[13];
+            if (fabsf(lx) > lsLim || fabsf(ly) > lsLim) { ++rej; ++G.stats.rejDistance; continue; }
+        }
         if (G.bufTracking && (BufGen(d.pos.vbo) != d.vboGen || BufGen(d.ibo) != d.iboGen || (d.uv.vbo && BufGen(d.uv.vbo) != d.uvGen)))
         { ++rej; ++G.stats.rejStale; if (!e.temp) e.dead = true; continue; }      // the buffer now holds something else
         if (!glIsBuffer(d.pos.vbo) || !glIsBuffer(d.ibo)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
@@ -472,12 +418,11 @@ void Replay()
         ++drawn; if (!fresh) ++fromCache;
         if ((drawn & 255) == 0) { if (glGetError() != GL_NO_ERROR) ++errs; }
     }
-    for (CEntry* ep : G.list) if (ep->dead && !ep->temp) G.cache.erase(ep->key);      // after the loop: the list holds pointers into the map
     G.list.clear(); G.temp.clear();
-    G.stats.cacheKept = fromCache; G.stats.cacheSize = (int)G.cache.size();
+    G.stats.cacheKept = 0; G.stats.cacheSize = 0; (void)fromCache;
     glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
     while (glGetError() != GL_NO_ERROR) ++errs;
-    if (errs > 8) { if ((++G.glErrors % 300) == 1) PS_Log("shadow: %d GL errors this frame (kept on)", errs); }   // 1.6.11: never disables Shadow
+    if (errs > 8) { if ((++G.glErrors % 300) == 1) PS_Log("dynamic shadow: %d GL errors this frame (kept on)", errs); }   // 1.6.11: never disables Shadow
 
     // ---- publish for the receivers ----
     memcpy(G.lvp, vp, sizeof(vp));
@@ -495,11 +440,11 @@ void Replay()
     G.stats.cpuMs = (float)(NowMs() - t0);
     Note(lr.moon ? "ok (moon)" : "ok (sun)");
     if (G.logTick == 1 || G.logTick == 600 || G.logTick == 3600)
-        PS_FileLog("shadows: drawing - captured=%d replayed=%d cache=%d othertargets=%d rej(blend=%d nodepth=%d noibo=%d vfmt=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s fade=%.2f %.1fms",
+        PS_FileLog("dynamic shadow: drawing - captured=%d replayed=%d cache=%d othertargets=%d rej(blend=%d nodepth=%d noibo=%d vfmt=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s fade=%.2f %.1fms",
                    G.stats.captured, drawn, G.stats.cacheSize, G.stats.otherTargets, G.stats.rejBlend, G.stats.rejNoDepthWrite, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejNoShaderInfo, G.stats.rejMode,
                    G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.fade, G.stats.cpuMs);
     if (G.logTick++ % 120 == 0)
-        PS_Log("shadows: captured=%d replayed=%d cache=%d(kept %d) othertargets=%d (rej: blend=%d nodepthwrite=%d noibo=%d vformat=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s %.1fms",
+        PS_Log("dynamic shadow: captured=%d replayed=%d cache=%d(kept %d) othertargets=%d (rej: blend=%d nodepthwrite=%d noibo=%d vformat=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s %.1fms",
                G.stats.captured, drawn, G.stats.cacheSize, G.stats.cacheKept, G.stats.otherTargets, G.stats.rejBlend, G.stats.rejNoDepthWrite, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejNoShaderInfo, G.stats.rejMode,
                G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.stats.cpuMs);
 }
@@ -810,7 +755,7 @@ void Shadow_Uniforms(float lightVP[16], float params[4])
     if (!G.ready || !G.enabled) { memset(lightVP, 0, 16 * sizeof(float)); memset(params, 0, 4 * sizeof(float)); return; }
     memcpy(lightVP, G.lvp, 16 * sizeof(float));
     params[0] = G.s.shadowStrength * G.fade * ((G.s.shadowTimecyc && G.tcValid) ? G.tcMul : 1.f);
-    params[1] = G.biasNorm; params[2] = G.texel; params[3] = 0.f;
+    params[1] = G.biasNorm; params[2] = G.texel; params[3] = G.texel > 0.f ? 1.f / G.texel : 0.f;   // 1.6.13: .w = grid size for the smooth (bilinear) PCF
 }
 
 GLuint Shadow_Texture() { return G.colorTex; }

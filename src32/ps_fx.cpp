@@ -2,7 +2,7 @@
 #include "ps_shaders.h"
 #include "ps_log.h"
 #include "ps_lut.h"
-#include "ps_shadow.h"
+#include "ps_dynshadow.h"
 #include <chrono>
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>

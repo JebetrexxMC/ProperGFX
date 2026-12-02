@@ -2,7 +2,7 @@
 #pragma once
 #include "ps_settings.h"
 #include "ps_fx.h"
-#include "ps_shadow.h"
+#include "ps_dynshadow.h"
 
 struct PSUIStatus
 {

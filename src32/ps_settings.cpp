@@ -7,7 +7,7 @@
 uint32_t g_worldGen = 1;
 
 const char* const PS_QualityNames[] = { "Low", "Medium", "High", "Custom" };   const int PS_QualityCount = 4;
-const char* const PS_LookNames[]    = { "Default", "Cinematic", "Vivid", "Soft dream", "Anime", "Noir", "Retro VHS", "GTA VI style" }; const int PS_LookCount = 8;
+const char* const PS_LookNames[]    = { "Default", "Cinematic", "Vivid", "Soft dream", "Anime", "Noir", "Retro VHS", "GTA VI style", "GTA V style" }; const int PS_LookCount = 9;
 const char* const PS_GradeNames[]   = { "Neutral", "Cinematic (teal/orange)", "Warm sunset", "Cold", "Noir", "Vintage", "Vivid" }; const int PS_GradeCount = 7;
 const char* const PS_DofModeNames[] = { "TiltShift", "CenterFocus", "Adaptive" }; const int PS_DofModeCount = 3;
 const char* const PS_DofModeUiNames[] = { "Tilt-shift (screen band)", "Center circle (screen)", "Real depth (auto focus)" };
@@ -30,7 +30,7 @@ struct Field { const char* sec; const char* key; FT t; size_t off; const char* c
 
 static const Field kFields[] = {
     B("General", "Enabled", enabled) B("General", "PostProcessing", postFx) B("General", "WorldShaderPatches", worldPatch)
-    E("General", "Quality", quality, PS_QualityNames, 4) E("General", "Look", look, PS_LookNames, 8)
+    E("General", "Quality", quality, PS_QualityNames, 4) E("General", "Look", look, PS_LookNames, 9)
     B("General", "AdaptiveQuality", adaptive) I("General", "TargetFPS", targetFps) E("General", "TimeOfDay", timeOfDay, PS_TimeNames, 3)
     B("SimulateHDR", "Enabled", hdr) E("SimulateHDR", "Tonemapper", tonemap, PS_TonemapNames, 6)
     B("SunShadows", "Enabled", sunShadowsOn) F("SunShadows", "Length", sunShadowLength) F("SunShadows", "Width", sunShadowWidth) B("SunShadows", "LongAtLowSun", sunShadowLowLong) F("SunShadows", "LowSunMaxLength", sunShadowLowMax) F("SunShadows", "LowSunWidth", sunShadowLowWidth)
@@ -68,11 +68,11 @@ static const Field kFields[] = {
     F("Technicolor", "Brightness", techBright) F("Technicolor", "Saturation", techSat)
     B("PerformanceOverlay", "Enabled", perfOverlay) I("PerformanceOverlay", "Corner", perfCorner)
     B("ImprovedZFighting", "Enabled", zfix) F("ImprovedZFighting", "NearClip", nearClip)
-    B("Shadow", "Enabled", shadows) F("Shadow", "Strength", shadowStrength) I("Shadow", "Resolution", shadowRes)
-    F("Shadow", "Distance", shadowDist) I("Shadow", "UpdateEvery", shadowEvery) F("Shadow", "Softness", shadowSoft)
-    F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "MinElevation", shadowMinElev) F("Shadow", "MaxElevation", shadowMaxElev) F("Shadow", "MoonMaxElevation", shadowMoonMaxElev) B("Shadow", "ShadowsAtNight", shadowNight) F("Shadow", "NightStrength", shadowNightStrength) F("Shadow", "SunSmoothing", sunSmoothing)
-    B("Shadow", "ShowDebug", shadowDebug)
-    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles)
+    B("DynamicShadow", "Enabled", shadows) F("DynamicShadow", "Strength", shadowStrength) I("DynamicShadow", "Resolution", shadowRes)
+    F("DynamicShadow", "Distance", shadowDist) I("DynamicShadow", "UpdateEvery", shadowEvery) F("DynamicShadow", "Softness", shadowSoft)
+    F("DynamicShadow", "Bias", shadowBias) F("DynamicShadow", "MinSunElevation", shadowMinSun) F("DynamicShadow", "MinElevation", shadowMinElev) F("DynamicShadow", "MaxElevation", shadowMaxElev) F("DynamicShadow", "MoonMaxElevation", shadowMoonMaxElev) B("DynamicShadow", "ShadowsAtNight", shadowNight) F("DynamicShadow", "NightStrength", shadowNightStrength) F("DynamicShadow", "SunSmoothing", sunSmoothing)
+    B("DynamicShadow", "ShowDebug", shadowDebug) I("DynamicShadow", "MaxCasters", shadowCasters)
+    E("DynamicShadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("DynamicShadow", "TimecycStrength", shadowTimecyc) B("DynamicShadow", "CrashGuard", shadowGuard) B("DynamicShadow", "CastVehicles", shadowCastVehicles)
     B("CelShading", "Enabled", cel) F("CelShading", "Levels", celLevels) F("CelShading", "Amount", celAmount)
     B("CelShading", "World", celWorld) F("CelShading", "WorldLevels", celWorldLevels)
     B("Outlines", "Enabled", outline) F("Outlines", "Strength", outlineStrength) F("Outlines", "Threshold", outlineThreshold)
@@ -116,7 +116,7 @@ static void Sanitize(PSSettings& s)
     s.celWorldLevels = clampf(s.celWorldLevels, 2.f, 12.f); s.fogSoftness = clampf(s.fogSoftness, -0.5f, 1.f);
     s.nearClip = clampf(s.nearClip, 0.05f, 2.f);
     s.shadowStrength = clampf(s.shadowStrength, 0.f, 1.f); s.shadowRes = s.shadowRes < 0 ? 0 : (s.shadowRes > 2 ? 2 : s.shadowRes);
-    s.shadowDist = clampf(s.shadowDist, 25.f, 160.f); s.shadowEvery = s.shadowEvery < 1 ? 1 : (s.shadowEvery > 10 ? 10 : s.shadowEvery);
+    s.shadowDist = clampf(s.shadowDist, 25.f, 160.f); s.shadowEvery = s.shadowEvery < 1 ? 1 : (s.shadowEvery > 10 ? 10 : s.shadowEvery); if (s.shadowCasters >= 0) s.shadowCasters = s.shadowCasters < 200 ? 200 : (s.shadowCasters > 5000 ? 5000 : s.shadowCasters);
     s.shadowSoft = clampf(s.shadowSoft, 0.3f, 3.f); s.shadowBias = clampf(s.shadowBias, 0.3f, 3.f);
     s.sunSource = (s.sunSource < 0 || s.sunSource > 2) ? 0 : s.sunSource;
     s.shadowMinSun = clampf(s.shadowMinSun, 0.f, 0.4f); s.shadowMinElev = clampf(s.shadowMinElev, 1.f, 45.f); s.shadowMaxElev = clampf(s.shadowMaxElev, s.shadowMinElev, 89.f); s.shadowMoonMaxElev = clampf(s.shadowMoonMaxElev, s.shadowMinElev, 89.f); s.shadowNightStrength = clampf(s.shadowNightStrength, 0.f, 1.f); s.sunSmoothing = clampf(s.sunSmoothing, 0.005f, 1.f);
@@ -140,6 +140,7 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
     char line[256], sec[64] = "";
     bool any = false;
     s.windIntensity = -1.f;             // 1.6.5: an ini without [Wind] is older (migrated below)
+    s.shadowCasters = -1;               // 1.6.13: an ini without MaxCasters is older (migrated below)
     s.shadowMinElev = -100.f;           // 1.6.11: an ini without MinElevation is older (migrated below)
     s.dofFocusDist = -1.f;              // 1.6.1: an ini without FocusDistance is older: its DoF switches to the real (depth) mode
     while (fgets(line, sizeof(line), fp))
@@ -147,7 +148,7 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
         char* nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
         char* p = line; while (*p == ' ' || *p == '\t') ++p;
         if (!*p || *p == '#' || *p == ';') continue;
-        if (*p == '[') { char* e = strchr(p, ']'); if (e) { *e = 0; snprintf(sec, sizeof(sec), "%s", p + 1); if (!strcasecmp(sec, "DynamicShadows")) snprintf(sec, sizeof(sec), "Shadow"); } continue; }   // 1.6.8: [DynamicShadows] -> [Shadow]
+        if (*p == '[') { char* e = strchr(p, ']'); if (e) { *e = 0; snprintf(sec, sizeof(sec), "%s", p + 1); if (!strcasecmp(sec, "DynamicShadows") || !strcasecmp(sec, "Shadow")) snprintf(sec, sizeof(sec), "DynamicShadow"); } continue; }   // 1.6.13: old [Shadow] / [DynamicShadows] -> [DynamicShadow]
         char* eq = strchr(p, '='); if (!eq) continue;
         *eq = 0; char* key = p; char* val = eq + 1;
         for (char* t = eq - 1; t >= key && (*t == ' ' || *t == '\t'); --t) *t = 0;
@@ -178,6 +179,11 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
         //   kept the 1.6.10 Resolution=1 and switched Shadow off every night
         s.shadowMinElev = 12.f; s.shadowMaxElev = 78.f; s.shadowMoonMaxElev = 60.f; s.shadowNight = true; s.shadowNightStrength = 0.6f;
         if (s.shadowRes < 2) s.shadowRes = 2;
+    }
+    if (s.shadowCasters < 0)
+    {   // 1.6.13 migration: Dynamic Shadow caster budget for the selected preset (low-end friendly)
+        s.shadowCasters = s.quality == Q_LOW ? 900 : (s.quality == Q_HIGH ? 2500 : 1500);
+        if (s.quality == Q_LOW) { s.shadowDist = 45.f; s.shadowEvery = 3; }
     }
     if (s.windIntensity < -0.5f)
     {   // 1.6.5: ini from 1.6.4 or older. Its depth of field still has the old (too blurry) defaults -> the new, normal ones.
@@ -236,17 +242,19 @@ void PS_ApplyQuality(PSSettings& s, int q)
     switch (q)
     {
         case Q_LOW:
-            s.autoExp = false; s.bloom = false; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = false;
-            s.shadows = true;                       // 1.6.11: Low keeps Shadow (always on); no no bloom, no sun rays
-            s.fxaaStrength = 0.7f; s.shadowRes = 2; s.shadowEvery = 6; s.shadowDist = 50.f; break;
+            // 1.6.13: Low still looks good - tonemap, colour grading, FXAA, a light bloom, vignette and Dynamic Shadow stay on; only the
+            //   costly passes (auto exposure, sun rays, lens flare, sharpening) are off
+            s.autoExp = false; s.bloom = true; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = true;
+            s.shadows = true; s.bloomIntensity = DN(0.30f, 0.40f); s.bloomRadius = 0.9f;
+            s.fxaaStrength = 0.75f; s.shadowRes = 2; s.shadowEvery = 3; s.shadowDist = 45.f; s.shadowCasters = 900; break;
         case Q_MEDIUM:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = false; s.cas = true; s.vignette = true;
             s.shadows = true;                       // Medium: shadows + bloom + sun rays for mid-range phones
-            s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 4; s.shadowDist = 60.f; break;
+            s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 2; s.shadowDist = 60.f; s.shadowCasters = 1500; break;
         case Q_HIGH:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = true; s.cas = true; s.vignette = true;
             s.shadows = true;                       // High: everything, bigger shadow map, updated more often
-            s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 2; s.shadowDist = 100.f; break;
+            s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 1; s.shadowDist = 80.f; s.shadowCasters = 2500; break;
     }
     ++g_worldGen;
 }
@@ -284,6 +292,14 @@ void PS_ApplyLook(PSSettings& s, int p)
                 s.vignetteStrength = DN(0.25f, 0.35f); s.fogDensity = DN(1.15f, 1.1f); s.fogSoftness = 0.6f; s.wetStrength = 1.35f;
                 s.cas = true; s.casStrength = 0.45f; s.detailOn = true; s.detailStrength = 0.6f; s.detailRelief = 0.5f; s.enhance = true; s.enhanceClarity = 0.5f; s.enhanceDenoise = 0.2f;
                 s.tiltShift = true; s.dofMode = 2; s.tiltStrength = 0.45f; s.tiltWidth = 0.35f; s.dofAperture = 0.8f; s.dofFocusDist = 0.f; break;
+        // 1.6.13 "GTA V style": Rockstar's GTA V shaders are compiled DX11 bytecode from the game files (not public source), so this is our own
+        //   GLSL look modelled on how GTA V renders Los Santos - neutral filmic curve, warm sun with a slight Los Santos smog haze,
+        //   moderate wide bloom, glossy wet roads, sun shafts + flare, light sharpening, no gameplay depth of field
+        case 8: s.tonemap = TM_NEUTRAL; s.hdrAmount = DN(0.75f, 0.65f); s.exposure = DN(0.05f, 0.15f);
+                s.gradePreset = 2; s.gradeAmount = 0.30f; s.contrast = DN(1.06f, 1.10f); s.saturation = DN(1.08f, 1.0f); s.vibrance = 0.25f;
+                s.bloomIntensity = DN(0.45f, 0.65f); s.bloomThreshold = 0.7f; s.bloomRadius = 1.3f; s.lensFlare = true; s.sunRays = true;
+                s.vignetteStrength = DN(0.20f, 0.30f); s.fogDensity = DN(1.2f, 1.1f); s.fogSoftness = 0.65f; s.wetStrength = 1.25f;
+                s.cas = true; s.casStrength = 0.35f; s.tiltShift = false; break;
     }
     ++g_worldGen;
 }

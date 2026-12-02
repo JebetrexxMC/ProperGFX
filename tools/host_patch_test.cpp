@@ -1,6 +1,6 @@
 // Regression test for the Mali-G57 log of 1.4.1: the game's shaders are ONE line; the shadow receiver must still start its
 // #ifdef on a new line. Patches the exact game sources from that log and writes them out; tools/patch_check.sh runs glslang on them.
-// build: g++ -std=c++17 -I../srcXX -I../third_party host_patch_test.cpp ../srcXX/ps_world.cpp ../srcXX/ps_shadow.cpp ../srcXX/ps_settings.cpp ../srcXX/ps_glstate.cpp [64: ../src64/ps_glsl.cpp ../src64/ps_fx.cpp ../src64/ps_lut.cpp] -lEGL -lGLESv2
+// build: g++ -std=c++17 -I../srcXX -I../third_party host_patch_test.cpp ../srcXX/ps_world.cpp ../srcXX/ps_shadow.cpp (32: ps_dynshadow.cpp) ../srcXX/ps_settings.cpp ../srcXX/ps_glstate.cpp [64: ../src64/ps_glsl.cpp ../src64/ps_fx.cpp ../src64/ps_lut.cpp] -lEGL -lGLESv2
 #include <stdio.h>
 #include <string>
 #include "ps_world.h"

@@ -1,4 +1,5 @@
 #include "ps_ui.h"
+#include "ps_compat.h"
 #include "ps_sound.h"
 #include "ps_perf_overlay.h"
 #include "ps_log.h"
@@ -238,6 +239,11 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Low = fast and smooth: no shadows, bloom or sun rays. Medium / High = shadows, bloom and sun rays.");
         if (s.quality == Q_CUSTOM) Note("Custom: you changed something after picking a preset.");
     }
+    {   // 1.6.13 modular / compatibility check
+        const PSCompat& cm = Compat_Get();
+        if (cm.count) ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1), "Other graphics mod loaded: %s. Use only one main graphics mod at a time (texture / UI / vehicle mods are fine).", cm.names);
+        if (!Searching()) ImGui::TextDisabled("Tip: set the in-game display settings to match the preset (Low = lower draw distance / effects).");
+    }
     { int l = s.look; if (Combo("Look", &l, PS_LookNames, PS_LookCount)) { PS_ApplyLook(s, l); g_presetPressed = true; g_worldTouched = true; } }
     Combo("Time of day", &s.timeOfDay, PS_TimeNames, PS_TimeCount);
     Check("Adaptive quality", &s.adaptive);
@@ -296,12 +302,12 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Width", &s.sunShadowWidth, 0.5f, 2.f);
         Check("Long shadows at sunrise / sunset", &s.sunShadowLowLong);
         if (s.sunShadowLowLong) { SliderF("Low sun: max length", &s.sunShadowLowMax, 1.f, 3.f); SliderF("Low sun: width", &s.sunShadowLowWidth, 0.5f, 1.2f); }
-        Note("Turns the classic ped / car / object shadows toward the real sun position (CTimeCycle). Works on every GPU, also next to Shadow.");
+        Note("Turns the classic ped / car / object shadows toward the real sun position (CTimeCycle). Works on every GPU, also next to Dynamic Shadow.");
         FeatureEnd();
     }
     const bool shPrev = s.shadows;
     s.shadows = true;   // 1.6.11: Shadow is always on (the ini / menu / Low preset used to switch it off: "on=0" in the log)
-    const bool shOpen = FeatureBegin("Shadow - sun / moon shadows (always on)", &s.shadows);
+    const bool shOpen = FeatureBegin("Dynamic Shadow - smooth sun / moon shadows (always on)", &s.shadows);
     s.shadows = true;
     if (!shPrev && s.shadows) s.shadowRetry = true;      // switching shadows on also clears safe mode
     if (shOpen)
@@ -309,6 +315,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Strength", &s.shadowStrength, 0.f, 1.f);
         { static const char* res[] = { "512", "1024", "2048" }; Combo("Resolution", &s.shadowRes, res, 3); }
         SliderF("Distance (m)", &s.shadowDist, 25.f, 160.f, "%.0f");
+        { int c = s.shadowCasters < 200 ? 200 : s.shadowCasters; if (ImGui::SliderInt("Max casters (lower = faster)", &c, 200, 5000)) { s.shadowCasters = c; g_dirty = true; } }
         Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
         SliderF("Softness", &s.shadowSoft, 0.3f, 3.f);
         SliderF("Bias", &s.shadowBias, 0.3f, 3.f);
@@ -322,14 +329,14 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
         Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         Note("Sun source Auto = the game's time-cycle sun vector (follows the game clock). Strength can follow the Shdw column of timecyc.dat.");
-        Note("Buildings, roads, terrain and vehicles cast and receive shadows; pedestrians do not.");
+        Note("Dynamic Shadow: houses, trees, buildings and objects cast smooth soft-edged shadows every frame from the sun (moon at night). Made light for low-end phones: one 4-tap smooth filter, nearest casters first. Pedestrians do not cast.");
         if (!Searching() && s.shadows && st.shadowReceivers == 0 && st.patchedShaders >= 10)
             ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1), "Restart the game to finish turning shadows on (the receiver code is compiled into the shaders when the game starts).");
         if (st.shadow && !Searching())
         {
             const PSShadowStats& sh = *st.shadow;
             ImGui::Text("Casters: %d captured, %d rendered, %d skipped", sh.captured, sh.replayed, sh.rejected);
-            ImGui::Text("Remembered: %d casters (%d kept although out of view), %d draws into other targets ignored", sh.cacheSize, sh.cacheKept, sh.otherTargets);
+            ImGui::Text("%d draws into other render targets ignored (only this frame's casters are used - no stale shadows)", sh.otherTargets);
             ImGui::Text("Receivers: %d shader variants carry the shadow lookup", st.shadowReceivers);
             if (st.build)
             {

@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.12, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.13, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -16,7 +16,8 @@
 #include "ps_ui.h"
 #include "ps_world.h"
 #include "ps_replay_guard.h"
-#include "ps_shadow.h"
+#include "ps_dynshadow.h"
+#include "ps_compat.h"
 #include "ps_rq.h"
 #include "ps_log.h"
 #include "ps_sunshadow.h"
@@ -45,7 +46,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.12, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.13, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -136,8 +137,8 @@ static void LogConfig()
 {
     const PSSettings& c = g_cfg;
     PS_FileLog("config: Enabled=%d PostProcessing=%d WorldShaderPatches=%d Quality=%d Look=%d", (int)c.enabled, (int)c.postFx, (int)c.worldPatch, c.quality, c.look);
-    PS_FileLog("config: Shadow Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f MinElev=%.1f MaxElev=%.1f MoonMaxElev=%.1f ShadowsAtNight=%d NightStrength=%.2f CastVehicles=%d | SunShadows=%d",
-               (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowMinElev, c.shadowMaxElev, c.shadowMoonMaxElev, (int)c.shadowNight, c.shadowNightStrength, (int)c.shadowCastVehicles, (int)c.sunShadowsOn);
+    PS_FileLog("config: DynamicShadow Enabled=%d MaxCasters=%d Strength=%.2f Resolution=%d Distance=%.0f MinElev=%.1f MaxElev=%.1f MoonMaxElev=%.1f ShadowsAtNight=%d NightStrength=%.2f CastVehicles=%d | SunShadows=%d",
+               (int)c.shadows, c.shadowCasters, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowMinElev, c.shadowMaxElev, c.shadowMoonMaxElev, (int)c.shadowNight, c.shadowNightStrength, (int)c.shadowCastVehicles, (int)c.sunShadowsOn);
     PS_FileLog("config: DepthOfField Enabled=%d Mode=%d Strength=%.2f Aperture=%.2f Radius=%.2f FocusDistance=%.1f", (int)c.tiltShift, c.dofMode, c.tiltStrength, c.dofAperture, c.dofRadius, c.dofFocusDist);
     PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d Flags=%d",
                (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex);
@@ -157,7 +158,7 @@ static void PeriodicLog()
     if (++frames < (n == 0 ? 600 : 300)) return;
     frames = 0; if (++n > 400 && !g_cfg.logVerbose) return;   // ~30 min of lines unless Verbose
     const PSShadowStats& sh = Shadow_Stats(); const PSBuildStats& b = World_BuildStats();
-    PS_FileLog("shadows: on=%d guard=%s ready=%d calls=%d captured=%d (source %s) replayed=%d rejected=%d (shader %d, no program %d, blend %d, no depth write %d, no IBO %d, format %d, stale %d, distance %d) res=%d fade=%.2f cpu=%.2fms receivers=%d (tested %d ok %d simplified %d none %d original %d) note='%s'",
+    PS_FileLog("dynamic shadow: on=%d guard=%s ready=%d calls=%d captured=%d (source %s) replayed=%d rejected=%d (shader %d, no program %d, blend %d, no depth write %d, no IBO %d, format %d, stale %d, distance %d) res=%d fade=%.2f cpu=%.2fms receivers=%d (tested %d ok %d simplified %d none %d original %d) note='%s'",
                (int)g_cfg.shadows, g_guardActive ? "armed" : "ok", (int)sh.ready, sh.lastSeen, sh.lastCaptured, sh.captureSource == 2 ? "glDrawElements" : "rqDrawIndexed", sh.replayed, sh.rejected,
                sh.rejNoShaderInfo, sh.rejNoProgram, sh.rejBlend, sh.rejNoDepthWrite, sh.rejNoIndexBuffer, sh.rejVertexFormat, sh.rejStale, sh.rejDistance, sh.resolution, sh.fade, sh.cpuMs,
                World_ShadowReceiverCount(), b.tested, b.passed, b.simplified, b.noShadow, b.original, sh.note);
@@ -272,6 +273,7 @@ static void OnFrame()
     st.sunTracked = g_sunTracked; st.lutLoaded = FX_LutLoaded(); st.fx = &FX_Stats();
     st.shadow = &Shadow_Stats(); st.shadowTex = Shadow_Texture(); st.shadowReceivers = World_ShadowReceiverCount(); st.build = &World_BuildStats();
     UI_Render(g_cfg, w, h, dt, st, g_inGame);   // hidden (and touch-transparent) outside gameplay
+    (void)Compat_Get();                 // 1.6.13: one-time scan for other main graphics mods (log + menu warning)
     Shadow_EndFrame();                  // replays this frame's captured world draws into the shadow map (own FBO)
     gs.Restore();
     World_BeginFrame(g_cfg, wet);       // after the replay: the new light matrix and the new map become active together
@@ -285,7 +287,7 @@ static void OnFrame()
         ++g_guardTotal;
         if (Shadow_Stats().replayed > 0) ++g_guardReplays;
         if (g_guardReplays >= 120 || g_guardTotal >= 900)
-        { remove(g_guardPath); g_guardActive = false; PS_FileLog("shadows: crash guard cleared (%d replays in %d frames survived)", g_guardReplays, g_guardTotal); }
+        { remove(g_guardPath); g_guardActive = false; PS_FileLog("dynamic shadow: crash guard cleared (%d replays in %d frames survived)", g_guardReplays, g_guardTotal); }
     }
     PeriodicLog();
     {   // 1.6.4: one status line in tyfmcgfx_log.txt after ~15 s of gameplay - says whether the shadow map is drawn AND received
@@ -293,7 +295,7 @@ static void OnFrame()
         if (g_inGame && ++s_statFrames == 900)
         {
             const PSShadowStats& sh = Shadow_Stats(); const PSBuildStats& b = World_BuildStats();
-            PS_FileLog("status: shadows=%d guard=%s receivers=%d (self-test %d tested, %d ok, %d simplified, %d without shadow, %d original%s) map: ready=%d replayed=%d res=%d note='%s' sunshadows=%d (applied %d skipped %d)",
+            PS_FileLog("status: dynamicshadow=%d guard=%s receivers=%d (self-test %d tested, %d ok, %d simplified, %d without shadow, %d original%s) map: ready=%d replayed=%d res=%d note='%s' sunshadows=%d (applied %d skipped %d)",
                        (int)g_cfg.shadows, g_guardTripped ? "SAFE MODE" : "ok", World_ShadowReceiverCount(), b.tested, b.passed, b.simplified, b.noShadow, b.original, b.shadowDisabled ? ", receivers disabled" : "",
                        (int)sh.ready, sh.replayed, sh.resolution, sh.note, (int)g_cfg.sunShadowsOn, pssun::S().applied, pssun::S().skipped);
         }

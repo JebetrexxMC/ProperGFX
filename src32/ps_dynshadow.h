@@ -1,8 +1,9 @@
-// TyFMCGFX - dynamic sun shadows.
+// TyFMCGFX 1.6.13 - Dynamic Shadow (32-bit): smooth, low-end sun / moon shadows. Replaces the old Shadow module (cache removed).
 // Opaque world draws of a frame are captured (world matrix + buffers), re-rendered depth-only from the sun direction into a shadow map
 // and sampled by the game's own object shaders (patched in ps_world.cpp). The sun direction is the game's own DirLightDirection, so it follows
 // the time of day (the game clock, and so anything that sets it); strength follows timecyc.dat's Shdw column.
 #pragma once
+#define PS_SHADOW_LABEL "Dynamic Shadow"
 #include "ps_settings.h"
 #include <GLES2/gl2.h>
 #include <stdint.h>

@@ -1,7 +1,7 @@
 #include "ps_world.h"
 #include <mutex>
 #include "ps_log.h"
-#include "ps_shadow.h"
+#include "ps_dynshadow.h"
 #include <GLES2/gl2.h>
 #include <atomic>
 #include <string.h>
@@ -34,6 +34,7 @@ bool Replace(std::string& s, const char* from, const std::string& to)
     return true;
 }
 
+// ---- Dynamic Shadow receiver (1.6.13): smooth bilinear-weighted 4-tap PCF - soft, stable edges at the cost of the old 4-tap box. ----
 // ---- shadow receiver code (fragment side). Everything is wrapped in GL_FRAGMENT_PRECISION_HIGH: the 24-bit packed depth needs highp ----
 const char* kShadowDecl =
 "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
@@ -51,9 +52,12 @@ const char* kShadowBlock =
 "  highp float ps_d = ps_sp.z * 0.5 + 0.5 - PS_Shadow.y * (1.0 + (1.0 - Out_ShadowPos.w) * 1.5);\n"
 "  highp float ps_lit = 1.0;\n"
 "  if (ps_uv.x > 0.0 && ps_uv.x < 1.0 && ps_uv.y > 0.0 && ps_uv.y < 1.0 && ps_d < 1.0) {\n"
-"    highp vec2 ps_o = vec2(PS_Shadow.z);\n"
-"    ps_lit = (ps_tap(ps_uv + vec2(-ps_o.x, -ps_o.y), ps_d) + ps_tap(ps_uv + vec2(ps_o.x, -ps_o.y), ps_d)\n"
-"            + ps_tap(ps_uv + vec2(-ps_o.x, ps_o.y), ps_d) + ps_tap(ps_uv + ps_o, ps_d)) * 0.25;\n"
+"    highp vec2 ps_g = ps_uv * PS_Shadow.w - 0.5;\n"
+"    highp vec2 ps_f = fract(ps_g);\n"
+"    highp vec2 ps_b = (ps_g - ps_f + 0.5) * PS_Shadow.z;\n"
+"    highp float ps_s = PS_Shadow.z;\n"
+"    ps_lit = mix(mix(ps_tap(ps_b, ps_d), ps_tap(ps_b + vec2(ps_s, 0.0), ps_d), ps_f.x),\n"
+"                 mix(ps_tap(ps_b + vec2(0.0, ps_s), ps_d), ps_tap(ps_b + vec2(ps_s), ps_d), ps_f.x), ps_f.y);\n"
 "    highp float ps_e = max(abs(ps_sp.x), abs(ps_sp.y));\n"
 "    ps_lit = mix(ps_lit, 1.0, smoothstep(0.82, 1.0, ps_e));\n"
 "  }\n"

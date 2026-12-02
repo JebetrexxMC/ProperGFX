@@ -92,3 +92,14 @@ The light direction now works like Real Shadow Sun: the sun is clamped between `
 | Shadow | MoonMaxElevation | 60 | Highest moon angle in degrees at night |
 | Shadow | ShadowsAtNight | 1 | 1 = moon shadows at night, 0 = no Shadow at night |
 | Shadow | NightStrength | 0.6 | Darkness of the moon shadow (0 - 1) |
+
+## Changed in 1.6.13 (32-bit)
+
+The shadow section is now `[DynamicShadow]`. An existing `[Shadow]` or `[DynamicShadows]` section is read and saved as `[DynamicShadow]` automatically. All keys are the same as before, plus:
+
+| Section | Key | Default | Meaning |
+|---|---|---|---|
+| DynamicShadow | MaxCasters | 1500 | Most casters drawn into the map, nearest first (200-5000). The presets set it to Low 900, Medium 1500 and High 2500. Lower is faster on low-end GPUs. |
+| General | Look | 0 | New value `GTA V style` (index 8). |
+
+`Enabled = 0` is still ignored, because Dynamic Shadow is always on. The 64-bit build keeps `[Shadow]`.
