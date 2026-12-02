@@ -22,9 +22,9 @@ The settings file is `files/TyFMCGFX/TyFMCGFX.ini` (1.4-1.5: `files/ProperGFX/TY
 | WaterCaustics | Enabled / Strength | 1 / 0.6 | Caustics projected onto the sea floor |
 | TAA | Enabled / Blend | 0 / 0.86 | Temporal anti-aliasing (history weight) |
 | FSR | Enabled / Sharpness | 0 / 0.35 | FSR 1 style edge reconstruction + RCAS sharpening |
-| DynamicShadows | Cascades | 2 | 2 or 4 shadow cascades |
-| DynamicShadows | PCSS | 1 | Contact-hardening soft shadows (blocker search) |
-| DynamicShadows | SoftMaskBlur | 1 | Gaussian blur of the shadow mask |
+| Shadow | Cascades | 2 | 2 or 4 shadow cascades |
+| Shadow | PCSS | 1 | Contact-hardening soft shadows (blocker search) |
+| Shadow | SoftMaskBlur | 1 | Gaussian blur of the shadow mask |
 
 
 ## Added in 1.6.0 (ported from ZyZGfx 2.0.7)

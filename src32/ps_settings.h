@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.7"
+#define PS_VERSION     "1.6.8"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -119,7 +119,7 @@ struct PSSettings
     // ---- [ImprovedZFighting] ----
     bool  zfix         = false;
     float nearClip     = 0.30f;
-    // ---- [DynamicShadows] sun shadow map (buildings, trees, vehicles cast onto the world) ----
+    // ---- [Shadow] (was [DynamicShadows]) real sun shadow map (buildings, trees, vehicles cast onto the world) ----
     bool  shadows      = true;
     float shadowStrength = 0.55f;
     int   shadowRes    = 1;          // 0 = 512, 1 = 1024, 2 = 2048
@@ -132,6 +132,7 @@ struct PSSettings
     bool  shadowDebug  = false;      // overlay the shadow map in a corner
     int   sunSource    = 0;          // 0 = Auto (game's time-cycle sun vector, falls back to the light uniform), 1 = time-cycle sun only, 2 = light uniform only
     bool  shadowTimecyc = true;      // shadow strength follows timecyc.dat (the 'Shdw' column) by hour and weather
+    bool  shadowReplaceGame = true;  // 1.6.8 [Shadow] ReplaceGameShadows: while Shadow draws, the game's old real-time ped / car shadow is skipped (no double shadow, no CJ flicker)
     bool  shadowGuard  = true;       // crash guard: shadows switch themselves off after a launch that did not survive
     bool  shadowRetry  = false;      // runtime only (menu button): clear the crash guard
     // ---- artistic ----

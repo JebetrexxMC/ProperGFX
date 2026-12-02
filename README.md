@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.7 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.8 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -14,6 +14,15 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.8 - Shadow (real sun shadows), wind names, flat clouds, Feature Guide removed
+* **Renamed: DynamicShadows is now Shadow (both builds)**. It is the real sun shadow (game clock + timecyc.dat). The ini section is `[Shadow]`, and an old `[DynamicShadows]` section is read and saved as `[Shadow]` automatically. New option `[Shadow] ReplaceGameShadows = 1`: while Shadow is drawing (daytime, shadow map ready), the game's old real-time ped and car shadow is skipped, so CJ gets one shadow from the sun instead of two that fight each other. At night, indoors or with Shadow off, the game's own shadow is used. The log line `sun: ...` shows `game rt shadows replaced / kept`.
+* **Shadows cast again on 32-bit**: the 1.6.7 log showed capture working (about 2300 draws) but `receivers=0`. The world receivers were only built at launch when Shadow was already on. They are now always built (inactive while Shadow is off), so switching Shadow on mid-game works without a restart.
+* **CJ self-shadow flicker fixed (both builds)**: the shadow map was redrawn only every N frames, so a moving CJ was shadowed by his own copy from a few frames earlier. While the camera moves (more than 4 cm per frame) the map is now redrawn every frame (every 2nd frame at adaptive level 2+).
+* **Wind works on trees and plants again (both builds)**: the log showed `tree=0 plant=0 flex=0 none=1120`, because the mobile model info has no name, only a hash key. Models are now classified from the IDE loader (`CFileLoader::LoadObject` / `LoadTimeObject` give id + name) and, as a fallback, by the model key (CRC32 of the upper-case name, the same way WindShader does it), with 292 known tree, plant, flag and cable names. Cacti, dead trees and rocks stay rigid, trunks stay rigid. The wind log line adds `names: IDE / by name / by key`.
+* **Clouds are a flat layer now, not a bent circle (both builds)**: the camera axes were read in the wrong order (forward and up swapped), which curved the cloud layer around the screen. They now use the game matrix rows (right, forward, up), the layer sits at 650 m with 420 m thickness and perspective, and clouds are composited at the far plane with a depth test, so they only draw on the sky. The sun-ray direction uses the same fix.
+* **Clouds on 32-bit (2.00)**: `CClouds::RenderBackground` does not exist there. The mod now hooks `CClouds::Render` (the one RealClouds uses) when RenderBackground is missing. The log says `clouds: ... hooked via ...`.
+* **Feature Guide removed (both builds)**: the Feature Guide page, its side button, the "?" button and the "not available on mobile" list are removed from the mod menu, and the feature list / guide tables are removed from the docs.
 
 ## 1.6.7 - no safe mode, better shadow capture
 * Shadows are never switched off by a safe mode any more (a left-over guard file is only logged).
@@ -103,7 +112,7 @@ The new `libZyZGFX64.so` from **ZyZGfx 2.0.7** was compared against the old ZyZG
 * **Floating button** is a box with a vector Proper GFX symbol (gear + half-lit disc). No texture, no text. It shrinks a little when idle.
 * **64-bit deferred screen-space lighting** from the scene depth (`src64/ps_deferred.cpp`, `shaders/fragment/def_*.glsl`): SSAO / HBAO / SSGI, skylight, tricoloured ambient, contact shadows, volumetric height fog with godrays through the shadow map, experimental volumetric headlights, volumetric clouds, PBR sky, aurora, SSR (wet floors + puddles), world rain puddles / ripples, falling rain, sea-floor caustics, TAA, FSR 1 style sharpening, depth-based adaptive DoF, 4 shadow cascades + PCSS + blurred soft mask.
 * **Public API for other mods** (64-bit): `src64/tyfmcgfx_api.h`, see [API.md](API.md).
-* Full status of every requested feature (what is done, approximated, or not possible on this engine): [FEATURES.md](FEATURES.md). New ini sections: [docs/INI.md](docs/INI.md).
+* Ini sections: [docs/INI.md](docs/INI.md).
 
 ![menu](docs/preview_menu_v15.png)
 ![button](docs/preview_button_v15.png)
@@ -130,7 +139,7 @@ The new `libZyZGFX64.so` from **ZyZGfx 2.0.7** was compared against the old ZyZG
 * **Render-queue events**: a hook on `RenderScene` (game thread) writes one of our commands into the game's `RenderQueue` before and after it. It uses the `rqDebugMarker` command slot (the game's own markers are passed on), so our code runs on the render thread exactly when the 3D world is finished and before post effects / HUD.
 * **Casters -> 2 cascades** (`shaders/vertex|fragment/shadow_depth.glsl`, GLSL ES 3.00): near 14-40 m every capture, far = Distance every 2nd capture. They use D16 depth textures with hardware compare (PCF).
 * **Mask** (`shaders/fragment/shadow_mask.glsl`): each pixel's world position is rebuilt from the scene depth and its normal from the neighbouring depths. It then gets a normal-offset + slope bias, a 3x3 PCF, a back-face ramp, fog / water / underwater handling, and Tint. `shadow_apply.glsl` multiplies the mask into the scene. Everything visible receives shadows, peds included.
-* New `[DynamicShadows] Method = Deferred | InShader` (1.4.6: 64-bit is always Deferred, the setting is ignored) and `HalfResMask` (Medium preset = on). The menu shows the render-queue slot, delivered events, the scene target and its depth texture.
+* New `[Shadow] Method = Deferred | InShader` (1.4.6: 64-bit is always Deferred, the setting is ignored) and `HalfResMask` (Medium preset = on). The menu shows the render-queue slot, delivered events, the scene target and its depth texture.
 * Needs OpenGL ES 3.0 (every GTA SA 2.10 phone has it). The render-queue offsets are those of GTA SA 2.10 arm64 (taken from libZyZyGFX64). If the layout does not match, deferred shadows switch themselves off and say so in the menu / `propergfx_log.txt`.
 * Do not run libZyZyGFX64's shadows at the same time (both replace the same depth buffer). If its depth texture is already there, Proper GFX reads it instead of replacing it.
 * Repo: `Shaders/` renamed to lowercase **`shaders/`**.
@@ -203,38 +212,10 @@ those shaders were skipped and nearly nothing could receive a shadow. Only a few
 * **Safe mode no longer carries over from 1.2.** 1.2 left `shadow_guard.txt` behind on almost every launch and 1.3 initially read the same file, so it could start in SAFE MODE (Casters 0, 'shadows are off'). 1.3 deletes the old file and uses `shadow_guard_v13.txt`.
 * **Crash guard fixed.** 1.2 only cleared its guard file after 900 *successful* replays; quitting early, or any setup where nothing was replayed, left the file behind and silently switched shadows off for every later launch. Now it clears after 600 replayed frames (or ~1 minute of rendering), can be disabled (`CrashGuard = 0`), and the menu shows a **Retry shadows** button when safe mode is active.
 * New uniforms are pushed into the shader that is already bound at the end of each frame (1.2 could leave the most-used shader on stale values until the game happened to re-select it).
-* **Diagnostics:** the menu (DynamicShadows) and `adb logcat -s ProperShader` now show captured / rendered / skipped casters *with the reason*, how many shader variants carry the receiver, the sun vector and where it came from. If shadows ever look wrong, a screenshot of that block tells what is happening.
-
-## Feature guide (what each effect does, and what this build really has)
-
-| Feature | Status | What it is | In Proper GFX 1.3 |
-|---|---|---|---|
-| **FSR** | not included | FidelityFX Super Resolution: an image upscaling (and frame-generation) technology. The game renders at a lower resolution to reduce the workload and smart scaling rebuilds a sharp picture that looks very close to native - higher FPS and smoother play without losing much quality. | Needs the game to render into a smaller buffer first; GTA SA Mobile draws straight into the screen, so a mod loader cannot lower the internal resolution safely. Closest: `[Sharpen]` (AMD FidelityFX **CAS**). |
-| **Bloom** | yes | A soft glow or fringe of light extending from the edges of very bright areas. | `[Bloom]` - soft-knee bright pass, 1/8-res blur, separate day/night intensity. |
-| **TAA & FXAA** | FXAA yes, TAA no | Smooth out jagged lines and reduce shimmering pixels. | FXAA 1.0 in `[AntiAliasing]`. TAA needs motion vectors / depth to reproject the previous frame, which the game does not expose. |
-| **Auto Exposure** | yes | Dynamically adjusts the overall brightness of the scene in real time. | `[AutoExposure]` - GPU-only log-average luminance, no read-back stalls. |
-| **Ambient Occlusion** | not possible | Darkens corners, crevices and contact areas to simulate blocked ambient light. | SSAO/HBAO need a depth buffer + normals. The map's baked vertex lighting already holds AO; `[DynamicShadows]` adds the sun-blocking part. |
-| **Shadows** | yes | Structures and the overall environment cast a shadow in real time. | `[DynamicShadows]` - explained below. |
-| **SSR** | not possible | Realistic reflections on wet floors and puddles. | Needs depth + normals. `[WorldRainfall]` (wet darkening + sheen) and `[SurfaceShading]` (vehicle env-map strength) are the substitutes. |
-| **Volumetric Headlights** (experimental) | not included | Visible 3D beams / cones of light from a vehicle - the light has a visible form instead of just lighting a flat patch of road. | A believable cone must fade where it meets geometry, which needs scene depth; without it it would be a flat sprite. The game's own coronas / ground pools remain. |
-| **Contact Shadows** | not possible (screen-space) | Screen-space depth in the light shaders for sharp local shadows that fix light leaking where objects meet. | No depth buffer. The same goal (no gap between an object and its shadow) is handled inside `[DynamicShadows]` by the sun-height-aware bias + PCF. |
-| **LUT** | yes | A file holding a colour-translation formula that maps input colours to new output colours. Bring your own. | 7 built-in grades + your own 256x16 strip: put `lut.bmp` / `lut.tga` in `files/ProperShader` (`lut_example_identity.bmp` included) and raise `[ColorGrading] LUT`. |
-
-### Shadows in detail
-*What you see:* houses, walls, fences, trees, roads and vehicles block the sun. The ground and the surfaces behind them fall into shadow, sun-facing surfaces stay lit, and the shadows slide
-across the world as the game clock moves. The sun position comes from the game's time cycle (computed from the clock, so TimeSync-style clock mods move the shadows too); the shadow *darkness* follows the `Shdw` column of **`timecyc.dat`** (`files/data/timecyc.dat`) by hour and weather, so a modded timecyc.dat or a storm changes it. They fade out as the sun nears the horizon and are off at night.
-
-*How it works:* every few frames the opaque world draws the game just made are captured (mesh + world matrix) and re-rendered **depth-only from the sun** into one shadow map
-around the camera. The game's own object shaders are patched so each pixel asks that map "is something between me and the sun?" (4-tap soft PCF) and darkens itself by *Strength* if so.
-The map snaps to whole texels so edges do not crawl while you move.
-
-*Limits:* ONE map (25-160 m around you, no cascades); pedestrians neither cast nor receive; water and translucent surfaces neither cast nor receive; the map refreshes every 2-6 frames.
-
-*Tuning (`[DynamicShadows]` / menu):* `Strength`, `Resolution` (512/1024/2048), `Distance`, `UpdateEvery`, `Softness`, `Bias` (lower = tighter contact, raise it if you see striping),
-`MinSunElevation`, `SunSmoothing`, `SunSource`, `ShowDebug` (overlays the shadow map). **Restart the game after enabling shadows for the first time** - the receivers are compiled into the game's shaders at start.
+* **Diagnostics:** the menu (Shadow) and `adb logcat -s ProperShader` now show captured / rendered / skipped casters *with the reason*, how many shader variants carry the receiver, the sun vector and where it came from. If shadows ever look wrong, a screenshot of that block tells what is happening.
 
 ## Troubleshooting shadows
-1. Menu > DynamicShadows: *Receivers* must be > 0 after you have driven around a bit, *Casters* must show a few hundred captured / rendered. Status line says what is wrong.
+1. Menu > Shadow: *Receivers* must be > 0 after you have driven around a bit, *Casters* must show a few hundred captured / rendered. Status line says what is wrong.
 2. "SAFE MODE" in the status: a previous launch did not finish. Pick **Medium** or **High** (or tap **Retry shadows**), then restart the game once. (`CrashGuard = 0` in settings.ini turns the guard off.)
 3. Casters captured = 0: the draw hook did not run. Casters skipped lists the reasons (blend / no depth write / client-side indices / vertex format ...).
 4. `adb logcat -s ProperShader` prints a `shadows:` line every ~2 s with the same numbers.

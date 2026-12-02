@@ -1,4 +1,4 @@
-// [DynamicShadows] caster: writes the sun depth packed into RGB (24 bit). uAlpha > 0.5 = alpha-tested mesh (leaves, fences): cut-out texels cast nothing.
+// [Shadow] caster: writes the sun depth packed into RGB (24 bit). uAlpha > 0.5 = alpha-tested mesh (leaves, fences): cut-out texels cast nothing.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else

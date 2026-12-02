@@ -549,6 +549,8 @@ void Shadow_SetSunHint(const float v[3], bool valid)
 
 bool Shadow_WantCapture() { return G.capturing; }
 void Shadow_SetCaptureSource(int src) { G.stats.captureSource = src; }
+static float s_camNow[3] = { 0, 0, 0 }; static bool s_camHave = false;
+void Shadow_SetCameraPos(const float p[3]) { memcpy(s_camNow, p, sizeof(s_camNow)); s_camHave = true; }
 
 void Shadow_RecordDraw(int mode, int count, uintptr_t off)
 {
@@ -646,7 +648,20 @@ void Shadow_EndFrame()
     {
         int every = G.s.shadowEvery * (G.level >= 2 ? 2 : 1);
         if (every < 1) every = 1;
-        sh = (G.frame % (uint32_t)every) == 0;
+        // 1.6.8 CJ flicker fix: with UpdateEvery = 6 the map kept CJ (and cars) where they were up to 6 frames ago, so a moving CJ was
+        // darkened by his own old shadow and the shadow jumped after him. While the camera moves (> 4 cm per frame) the map is redrawn
+        // every frame (every 2nd at adaptive level 2+); standing still uses UpdateEvery again.
+        static float s_lastCam[3] = { 0, 0, 0 }; static uint32_t s_lastMap = 0;
+        bool moving = false;
+        if (s_camHave)
+        {
+            const float dx = s_camNow[0] - s_lastCam[0], dy = s_camNow[1] - s_lastCam[1], dz = s_camNow[2] - s_lastCam[2];
+            moving = dx * dx + dy * dy + dz * dz > 0.0016f;
+            memcpy(s_lastCam, s_camNow, sizeof(s_lastCam));
+        }
+        const uint32_t moveEvery = G.level >= 2 ? 2u : 1u;
+        sh = (G.frame % (uint32_t)every) == 0 || (moving && G.frame - s_lastMap >= moveEvery);
+        if (sh) s_lastMap = G.frame;
     }
     G.shadowFrame = sh;
     G.capturing = sh || G.depthWanted;          // 1.6.1: the real DoF needs this frame's world draws every frame
@@ -793,7 +808,7 @@ bool Shadow_SetGuardFailed(bool failed)
 {
     G.failed = failed; G.stats.guardTripped = failed;
     if (failed) Note("SAFE MODE: the previous launch did not finish, shadows are off. Tap 'Retry shadows' in the menu and restart the game.");
-    else Note("retry requested - restart the game to compile the shadow receivers");
+    else Note("ok - shadows on (the receivers are always compiled, no restart needed)");
     return G.failed;
 }
 void Shadow_ClearProgramCache() { G.progs.clear(); G.vcache.clear(); }

@@ -1334,7 +1334,7 @@ void main(){
   oColor = vec4(acc / ws, 1.0);
 }
 )PGFXGLSL" },
-  { "fragment/shadow_caster.glsl", R"PGFXGLSL(// [DynamicShadows] caster: writes the sun depth packed into RGB (24 bit). uAlpha > 0.5 = alpha-tested mesh (leaves, fences): cut-out texels cast nothing.
+  { "fragment/shadow_caster.glsl", R"PGFXGLSL(// [Shadow] caster: writes the sun depth packed into RGB (24 bit). uAlpha > 0.5 = alpha-tested mesh (leaves, fences): cut-out texels cast nothing.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -1496,14 +1496,14 @@ void main(){
   oColor = vec4(mix(vec3(1.0), shadowCol, shade), 1.0);
 }
 )PGFXGLSL" },
-  { "fragment/shadows.glsl", R"PGFXGLSL(// [DynamicShadows] receiver - this text is INJECTED into the game's own object fragment shaders when the game builds them
+  { "fragment/shadows.glsl", R"PGFXGLSL(// [Shadow] receiver - this text is INJECTED into the game's own object fragment shaders when the game builds them
 // (buildings, roads, terrain, vehicles). Built into the .so. Sections:
 //   //@@decl  -> inserted before main()
 //   //@@apply -> inserted right before the game applies its fog ("fcolor" = the lit pixel, Out_FogAmt = the game's fog amount)
 // Every patched shader is test-compiled on your GPU first; if this file breaks it, the mod falls back to a simpler patch / the
 // game's original shader (no crash) and writes the driver error to files/TyFMCGFX/tyfmcgfx_log.txt.
 // Uniforms set by the mod: PS_Shadow = (strength x fade, bias, PCF radius, 0), PS_ShadowMap = sun depth map (unit 3, RGB-packed 24-bit),
-// PS_ShadowTint = (tint r, g, b, amount)  <- [DynamicShadows] Tint: colours the shadowed part (sky-blue ambient instead of plain black)
+// PS_ShadowTint = (tint r, g, b, amount)  <- [Shadow] Tint: colours the shadowed part (sky-blue ambient instead of plain black)
 //@@decl
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 varying highp vec4 Out_ShadowPos;
@@ -1633,7 +1633,7 @@ attribute vec2 aPos;
 varying vec2 vUV;
 void main(){ vUV = aPos*0.5+0.5; gl_Position = vec4(aPos,0.0,1.0); }
 )PGFXGLSL" },
-  { "vertex/shadow_caster.glsl", R"PGFXGLSL(// [DynamicShadows] caster: the captured world meshes are re-drawn from the sun into the shadow map with this shader.
+  { "vertex/shadow_caster.glsl", R"PGFXGLSL(// [Shadow] caster: the captured world meshes are re-drawn from the sun into the shadow map with this shader.
 // attribute 0 = aPos (the mesh's Position), attribute 1 = aUV (TexCoord0). uObj = the mesh's world matrix, uLightVP = the sun matrix.
 attribute vec3 aPos; attribute vec4 aUV;
 uniform mat4 uLightVP; uniform mat4 uObj; uniform float uUvScale;
@@ -1657,7 +1657,7 @@ void main(){ vUV = TexCoord0 * uUvScale; gl_Position = uLightVP * (uObj * vec4(P
 out highp vec2 vUV;
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vUV = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }
 )PGFXGLSL" },
-  { "vertex/shadows.glsl", R"PGFXGLSL(// [DynamicShadows] receiver, vertex side - INJECTED into the game's own object vertex shaders (built into the .so).
+  { "vertex/shadows.glsl", R"PGFXGLSL(// [Shadow] receiver, vertex side - INJECTED into the game's own object vertex shaders (built into the .so).
 //   //@@decl   -> inserted before main()
 //   //@@assign -> inserted right after the game computes "vec4 WorldPos = ObjMatrix * vec4(Position,1.0);"
 //   //@@nl     -> inserted after "vec3 WorldNormal = ...;" (lit shaders only): w = N.L toward the sun, fades shadows on surfaces facing away

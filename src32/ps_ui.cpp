@@ -1,7 +1,5 @@
 #include "ps_ui.h"
 #include "ps_perf_overlay.h"
-#include "ps_features.h"
-#include "ps_guide.h"
 #include "ps_log.h"
 #include "ps_livelog.h"
 #include "ps_fx.h"
@@ -207,13 +205,13 @@ void Note(const char* t) { if (Searching()) return; ImGui::PushStyleColor(ImGuiC
 bool Action(const char* l, const ImVec2& sz = ImVec2(0, 0)) { if (!Vis(l)) return false; return fsui::Button(l, sz); }
 
 // 1.6.0: the old single list is split into Firestorm-style categories (left list); the search box looks through all feature pages
-enum Page { P_GRAPHICS, P_LIGHTING, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE, P_STATUS, P_GUIDE, P_COUNT };
-const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Post Process", "Anti-aliasing", "Camera", "Artistic", "Interface", "Status", "Feature Guide" };
+enum Page { P_GRAPHICS, P_LIGHTING, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE, P_STATUS, P_COUNT };
+const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Post Process", "Anti-aliasing", "Camera", "Artistic", "Interface", "Status" };
 int g_page = 0, g_gfxTab = 0;
 PSSettings g_snapshot; bool g_haveSnapshot = false;    // Cancel = back to the values from when the menu was opened
 bool Page(int page, int n, const char* title)
 {
-    if (Searching()) { if (n == P_GRAPHICS || n == P_STATUS || n == P_GUIDE) return false; }
+    if (Searching()) { if (n == P_GRAPHICS || n == P_STATUS) return false; }
     else if (page != n) return false;
     Sep(title);
     return true;
@@ -306,11 +304,11 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Width", &s.sunShadowWidth, 0.5f, 2.f);
         Check("Long shadows at sunrise / sunset", &s.sunShadowLowLong);
         if (s.sunShadowLowLong) { SliderF("Low sun: max length", &s.sunShadowLowMax, 1.f, 3.f); SliderF("Low sun: width", &s.sunShadowLowWidth, 0.5f, 1.2f); }
-        Note("Turns the classic ped / car / object shadows toward the real sun position (CTimeCycle). Works on every GPU, also next to DynamicShadows.");
+        Note("Turns the classic ped / car / object shadows toward the real sun position (CTimeCycle). Works on every GPU, also next to Shadow.");
         FeatureEnd();
     }
     const bool shPrev = s.shadows;
-    const bool shOpen = FeatureBegin("DynamicShadows - sun shadows (game clock + timecyc.dat)", &s.shadows);
+    const bool shOpen = FeatureBegin("Shadow - real sun shadows (game clock + timecyc.dat)", &s.shadows);
     if (!shPrev && s.shadows) s.shadowRetry = true;      // switching shadows on also clears safe mode
     if (shOpen)
     {
@@ -325,6 +323,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
         Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
+        Check("Replace the game's old ped / car shadow while Shadow draws", &s.shadowReplaceGame);
         Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         Note("Sun source Auto = the game's time-cycle sun vector (follows the game clock). Strength can follow the Shdw column of timecyc.dat.");
         Note("Buildings, roads, terrain and vehicles cast and receive shadows; pedestrians do not.");
@@ -524,46 +523,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     if (FeatureBegin("VHS", &s.vhs)) { SliderF("Strength", &s.vhsStrength, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("FilmGrain", &s.grain)) { SliderF("Strength", &s.grainStrength, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("ChromaticAberration", &s.chromatic)) { SliderF("Strength", &s.chromaticStrength, 0.f, 1.f); FeatureEnd(); }
-
-    // ---------------------------------------------------------------- feature guide
-    } if (Page(page, P_GUIDE, "FEATURE GUIDE")) {
-    if (ImGui::CollapsingHeader("What each effect does (and what this build really has)"))
-    {
-        for (int i = 0; i < kGuideCount; ++i)
-        {
-            const PSGuide& g = kGuide[i];
-            ImVec4 col = g.status == 0 ? ImVec4(0.45f, 0.95f, 0.5f, 1) : (g.status == 1 ? ImVec4(1.0f, 0.82f, 0.3f, 1) : ImVec4(1.0f, 0.42f, 0.4f, 1));
-            ImGui::PushID(i);
-            ImGui::TextColored(col, "%s", g.status == 0 ? "[OK]" : (g.status == 1 ? "[~]" : "[X]")); ImGui::SameLine();
-            ImGui::TextWrapped("%s", g.name);
-            ImGui::Indent();
-            ImGui::TextWrapped("%s", g.what);
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("In this build: %s", g.here);
-            ImGui::PopStyleColor();
-            ImGui::Unindent();
-            ImGui::PopID();
-            ImGui::Spacing();
-        }
-    }
-
-    // ---------------------------------------------------------------- not possible on mobile
-    } if (Page(page, P_GUIDE, "NOT AVAILABLE ON MOBILE")) {
-    if (ImGui::CollapsingHeader("TyFMCGFX feature list (what this build has)"))
-    {
-        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1), "[OK]"); ImGui::SameLine(); ImGui::TextUnformatted("implemented");
-        ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.3f, 1), "[~]");  ImGui::SameLine(); ImGui::TextUnformatted("approximated");
-        ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.4f, 1), "[X]");  ImGui::SameLine(); ImGui::TextUnformatted("engine = cannot do in GTA SA Mobile");
-        ImGui::Spacing();
-        for (int i = 0; i < kFeatureCount; ++i)
-        {
-            const PSFeature& f = kFeatures[i];
-            ImVec4 col = f.status == 0 ? ImVec4(0.45f, 0.95f, 0.5f, 1) : (f.status == 1 ? ImVec4(1.0f, 0.82f, 0.3f, 1) : ImVec4(1.0f, 0.42f, 0.4f, 1));
-            ImGui::TextColored(col, "%s", f.status == 0 ? "[OK]" : (f.status == 1 ? "[~]" : "[X]")); ImGui::SameLine();
-            ImGui::TextWrapped("%s", f.name);
-            if (f.status == 2) ImGui::TextDisabled("    engine = cannot do in GTA SA Mobile");
-        }
-    }
 
     // ---------------------------------------------------------------- status & menu
     } if (Page(page, P_STATUS, "STATUS")) {
@@ -827,9 +786,8 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
                 ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("Preferences");
                 ImGui::SameLine(); ImGui::TextDisabled("  TyFMCGFX " PS_VERSION);
                 const float gb = ImGui::GetFrameHeight() * 0.95f, gs = 2.f;
-                ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - gb * 3.f - gs * 2.f);
-                if (fsui::GlyphButton("?")) { g_page = P_GUIDE; g_search[0] = 0; }
-                ImGui::SameLine(0, gs); if (fsui::GlyphButton("_")) open = false;      // minimise = close, keep the changes
+                ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - gb * 2.f - gs);
+                if (fsui::GlyphButton("_")) open = false;      // minimise = close, keep the changes
                 ImGui::SameLine(0, gs); if (fsui::GlyphButton("x")) open = false;
             }
             // ---- search row

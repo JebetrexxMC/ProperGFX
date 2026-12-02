@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include <stdio.h>
 #include <string>
 #include <unordered_map>
 #include <mutex>
@@ -40,6 +41,7 @@ struct Stats
     int  models[4] = {0, 0, 0, 0};         // classified: none / tree / plant / flex
     int  draws[4]  = {0, 0, 0, 0};         // atomics drawn with wind (this second)
     int  patched = 0, trunkVariants = 0, failed = 0, stripped = 0, programs = 0;
+    int  idsNamed = 0, byName = 0, byKey = 0;  // 1.6.8: models named by the IDE hook / classified by name / by key hash
     float wind = 0.f, rain = 0.f, amp = 0.f, dirX = 1.f, dirY = 0.f;
     char note[160] = "";
 };
@@ -53,13 +55,17 @@ struct State
     int (*getModelIndex)(void*) = nullptr; // CVisibilityPlugins::GetModelInfoIndex(RpAtomic*)
     void** modelInfo = nullptr;           // CModelInfo::ms_modelInfoPtrs[20000]
     int8_t kind[20000];
+    int8_t base[20000];                   // 1.6.8: kind from the model NAME (IDE load hook), -1 = name not seen
+    std::unordered_map<uint32_t, int8_t> keyKind;   // 1.6.8: CKeyGen key (CRC32 of the upper-case name) -> kind, fallback
+    uint32_t (*keyGen)(const char*) = nullptr;      // CKeyGen::GetUppercaseKey
+    int named = 0, keyHits = 0;
     std::atomic<float> uA[4], uB[4];
     double t = 0.0; float gust = 0.f, gustTarget = 0.f, gustTimer = 0.f; unsigned rng = 0x9e3779b9u;
     std::unordered_map<GLuint, std::pair<GLint, GLint>> progs;
     unsigned frame = 1;
     bool bitsTaken = false, leftBits = false;
     std::unordered_map<GLuint, unsigned> progFrame;
-    State() { memset(kind, -1, sizeof(kind)); for (int i = 0; i < 4; ++i) { uA[i] = 0.f; uB[i] = 0.f; } }
+    State() { memset(kind, -1, sizeof(kind)); memset(base, -1, sizeof(base)); for (int i = 0; i < 4; ++i) { uA[i] = 0.f; uB[i] = 0.f; } }
 };
 inline State& G() { static State s; return s; }
 inline thread_local int t_mode = 0;       // wind kind of the atomic the game thread is drawing right now
@@ -76,15 +82,356 @@ inline Kind KindFromName(const char* nm, unsigned specialType, bool lod)
     // rigid things first: cacti (sm_des_cact_bsh, sm_descactiigrpb, sjmcacti*, sm_des_pcklypr*), joshua trees, agaves, rocks, logs, dead wood
     static const char* kRigid[] = { "cact", "pckly", "prickly", "josh", "agave", "rock", "_log", "log0", "dead", "ded", "stump", "tumble", "lod", nullptr };
     for (int k = 0; kRigid[k]; ++k) if (Has(s, kRigid[k])) return K_NONE;
-    static const char* kFlex[] = { "flag", "banner", "wire", "rope", "cable", "washline", "washing", "cloth", "bunting", nullptr };
+    static const char* kFlex[] = { "flag", "banner", "wire", "rope", "cable", "washline", "washing", "cloth", "bunting", "beachbnt", "beachbunt", nullptr };
     for (int k = 0; kFlex[k]; ++k) if (Has(s, kFlex[k])) return K_FLEX;
     if (specialType == 1 || specialType == 2) return K_TREE;     // IDE special type TREE / PALM
-    static const char* kTree[] = { "tree", "palm", "palw", "pine", "_fir", "fir_", "firtree", "redwood", "spruce", "cedar", "copse", "birch", "willow", "sm_veg", nullptr };
+    // 1.6.8: SA tree models whose names do not say "tree" (Elm*, Ash*, Hazel*, Locust*, beach-side BeaLanTr*)
+    static const char* kTreePrefix[] = { "elm", "ash1", "ash_", "hazel", "locust", "bealantr", "ceasertree", "vgsn_nitree", "sm_bushytree", nullptr };
+    for (int k = 0; kTreePrefix[k]; ++k) if (strncmp(s, kTreePrefix[k], strlen(kTreePrefix[k])) == 0) return K_TREE;
+    static const char* kTree[] = { "tree", "palm", "palw", "pine", "_fir", "fir_", "firtree", "redwood", "spruce", "cedar", "copse", "birch", "willow", "sm_veg", "mntfir", nullptr };
     for (int k = 0; kTree[k]; ++k) if (Has(s, kTree[k])) return K_TREE;
     static const char* kPlant[] = { "grass", "bush", "fern", "flower", "plant", "weed", "reed", "shrub", "hedge", "ivy", "scrub", "scrb", "brush",
-                                    "seaweed", "furs", "procf", "veg_", "vegv", "leaves", "foliage", "corn", "crop", "hay", nullptr };
+                                    "seaweed", "furs", "procf", "veg_", "vegv", "leaves", "foliage", "corn", "crop", "hay", "tallgrs", "weegrs", nullptr };
     for (int k = 0; kPlant[k]; ++k) if (Has(s, kPlant[k])) return K_PLANT;
     return K_NONE;
+}
+
+// 1.6.8: GTA SA mobile keeps NO model name in CBaseModelInfo, only m_nKey (CKeyGen::GetUppercaseKey = CRC32 of the upper-case
+// name, right after the vtable). 1.6.5-1.6.7 read 22 "name" bytes there - garbage - so every model was "none" and nothing swayed
+// (log: "models tree=0 plant=0 flex=0 none=1120"). Now:
+//   1. CFileLoader::LoadObject / LoadTimeObject are hooked: every IDE line ("id, name, txd, ...") gives id + real name -> kind.
+//   2. Fallback (and for ids the hook did not see): the key is matched against CRC32 keys of known vegetation / flag / cable names
+//      (the list WindShader 3.0 ships, studied in Ghidra; each name still goes through KindFromName, so cacti / dead trees / rocks /
+//      Joshua trees stay rigid).
+static const char* const kKnownModels[] = {
+    "Ash1_hi",
+    "Ash_PO",
+    "aw_streettree1",
+    "aw_streettree2",
+    "aw_streettree3",
+    "beachbnt",
+    "beachbunt2",
+    "BeaLanTr01_LAw01",
+    "BeaLanTr02_LAw2",
+    "BeaLanTr03_LAw2",
+    "bg_fir_dead",
+    "ceasertree01_lvs",
+    "Cedar1_hi",
+    "Cedar1_PO",
+    "Cedar2_hi",
+    "Cedar2_PO",
+    "Cedar3_hi",
+    "Cedar3_PO",
+    "CJ_urb_rub_2",
+    "CJ_urb_rub_3",
+    "CJ_urb_rub_4",
+    "cs_mountplat",
+    "cunte_roots01",
+    "cw2_mntfir05",
+    "cw2_mntfir11",
+    "cw2_mntfir13",
+    "cw2_mntfir16",
+    "cw2_mntfir27",
+    "DEAD_TREE_1",
+    "DEAD_TREE_2",
+    "DEAD_TREE_5",
+    "DEAD_TREE_6",
+    "DEAD_TREE_7",
+    "DEAD_TREE_8",
+    "DEAD_TREE_9",
+    "DEAD_TREE_10",
+    "DEAD_TREE_11",
+    "DEAD_TREE_12",
+    "DEAD_TREE_15",
+    "DEAD_TREE_16",
+    "DEAD_TREE_17",
+    "DEAD_TREE_18",
+    "DEAD_TREE_19",
+    "DEAD_TREE_20",
+    "des_bighus01",
+    "des_bighus03",
+    "des_treeline1",
+    "des_treeline2",
+    "Elmdead_hi",
+    "Elmdead_PO",
+    "Elmred_hi",
+    "Elmred_hism",
+    "Elmred_PO",
+    "Elmredsm_PO",
+    "Elmsparse_hi",
+    "Elmsparse_hism",
+    "Elmsparsesm_PO",
+    "Elmtreegrn2_hi",
+    "Elmtreegrn2_PO",
+    "Elmtreegrn_hi",
+    "Elmtreegrn_hism",
+    "Elmtreegrn_PO",
+    "Elmwee_hi",
+    "Elmwee_hism",
+    "Elmweesm_PO",
+    "ferris01Tr_LAw2",
+    "firtree2",
+    "gaz_pier1",
+    "gaz_pier2",
+    "gen_tallgrsnew",
+    "genVEG_bush01",
+    "genVEG_bush07",
+    "genVEG_bush08",
+    "genVEG_bush09",
+    "genVEG_bush10",
+    "genVEG_bush11",
+    "genVEG_bush12",
+    "genVEG_bush13",
+    "genVEG_bush14",
+    "genVEG_bush15",
+    "genVEG_bush16",
+    "genVEG_bush17",
+    "genVEG_bush18",
+    "genVEG_bush19",
+    "genVEG_bushy",
+    "genVEG_tallgrass",
+    "genVEG_tallgrass01",
+    "genVEG_tallgrass02",
+    "genVEG_tallgrass03",
+    "genVEG_tallgrass04",
+    "genVEG_tallgrass05",
+    "genVEG_tallgrass06",
+    "genVEG_tallgrass07",
+    "genVEG_tallgrass08",
+    "genVEG_tallgrass10",
+    "genVEG_tallgrass11",
+    "genVEG_tallgrass12",
+    "hashburytree4sfs",
+    "Hazeltall_hi",
+    "Hazelweetree_hi",
+    "Hazelweetree_PO",
+    "hubst4alpha",
+    "josh_ball",
+    "kb_canopy_test",
+    "kb_planter+bush",
+    "kb_planter+bush2",
+    "LAcityhallTrans_LAn",
+    "lawplaza_alpha",
+    "LngBeBlok2_LAe",
+    "Locust_hi",
+    "Locust_PO",
+    "LongBeBlok1_LAe",
+    "motelalpha",
+    "new_bushsm",
+    "new_bushtest",
+    "parktable1",
+    "Pier02Tr_LAw2",
+    "pier03Tr_LAw2",
+    "pier04Tr_LAw2",
+    "Pinebg_hi",
+    "Pinebg_hism",
+    "Pinebg_PO",
+    "pinetree01",
+    "pinetree02",
+    "pinetree03",
+    "pinetree04",
+    "pinetree05",
+    "pinetree06",
+    "pinetree07",
+    "pinetree08",
+    "pirtetrees02_lvS",
+    "pirtshp02_lvs",
+    "pot_02",
+    "procweegrs",
+    "prtbrdgrope2_lvS",
+    "prtbrdgrope_lvS",
+    "prtwires_lvs",
+    "sand_combush1",
+    "sand_combush02",
+    "sand_combush03",
+    "sand_josh1",
+    "sand_josh2",
+    "sand_plant01",
+    "sand_plant02",
+    "sand_plant03",
+    "sand_plant04",
+    "sand_plant05",
+    "seaweed",
+    "sjmcacti1",
+    "sjmcacti2",
+    "sjmcacti03",
+    "sjmpalm",
+    "sjmpalmbig",
+    "sjmpalmbigpv",
+    "sjmpalmtall",
+    "sm_bevhiltree",
+    "sm_bevhiltreepv",
+    "sm_bush_large_1",
+    "sm_bush_small_1",
+    "sm_bushvbig",
+    "sm_bushytree",
+    "sm_cunt_rock1",
+    "sm_des_agave1",
+    "sm_des_agave2",
+    "sm_des_bush1",
+    "sm_des_cact_bsh",
+    "sm_des_cactflr",
+    "sm_des_cactiigrp",
+    "sm_des_josh_lrg1",
+    "sm_des_josh_lrg2",
+    "sm_des_josh_sm2",
+    "sm_des_josh_sml1",
+    "sm_des_pcklypr1",
+    "sm_des_pcklypr2",
+    "sm_des_pcklypr3",
+    "sm_descactiigrpb",
+    "sm_drybrush_sm1",
+    "sm_fir_",
+    "sm_fir_copse1",
+    "sm_fir_copse2",
+    "sm_fir_dead",
+    "sm_fir_group",
+    "sm_fir_log02",
+    "sm_fir_scabby",
+    "sm_fir_scabg",
+    "sm_fir_scabg_PO",
+    "sm_fir_scabt",
+    "sm_fir_scabtg",
+    "sm_fir_tall",
+    "sm_fir_tallgroup",
+    "sm_firtallded",
+    "sm_firtbshg",
+    "sm_redwood_",
+    "sm_redwoodgrp",
+    "sm_scrb_column1",
+    "sm_scrb_column2",
+    "sm_scrb_column3",
+    "sm_scrb_grp1",
+    "sm_scrub_rock2",
+    "sm_scrub_rock3",
+    "sm_scrub_rock4",
+    "sm_scrub_rock5",
+    "sm_scrub_rock6",
+    "sm_tumblewd48p",
+    "sm_tumbleweed",
+    "sm_veg_tree4",
+    "sm_veg_tree4_big",
+    "sm_veg_tree4_vbig",
+    "sm_veg_tree5",
+    "sm_veg_tree6",
+    "sm_veg_tree7_big",
+    "sm_veg_tree7vbig",
+    "sm_vegvbbig",
+    "sm_vegvbbigbrn",
+    "sprucetree_hi",
+    "sw_woodhaus02",
+    "sw_woodhaus04",
+    "swburbhaus01",
+    "swburbhaus02",
+    "tree_hipoly06",
+    "tree_hipoly07",
+    "tree_hipoly08",
+    "tree_hipoly09",
+    "tree_hipoly09b",
+    "tree_hipoly10",
+    "tree_hipoly11",
+    "tree_hipoly14",
+    "tree_hipoly19",
+    "vbg_fir_copse",
+    "veg_bevtree1",
+    "veg_bevtree2",
+    "veg_bevtree3",
+    "veg_fern_balcny_kb1",
+    "veg_fern_balcny_kb2",
+    "veg_ivy_balcny_kb3",
+    "veg_largefurs01",
+    "veg_largefurs02",
+    "veg_largefurs03",
+    "veg_largefurs04",
+    "veg_largefurs05",
+    "veg_largefurs06",
+    "veg_largefurs07",
+    "veg_palm01",
+    "veg_palm02",
+    "veg_palm03",
+    "veg_palm04",
+    "veg_palmbig14",
+    "veg_palmkb1",
+    "veg_palmkb2",
+    "veg_palmkb3",
+    "veg_palmkb4",
+    "veg_palmkb5",
+    "veg_palmkb7",
+    "veg_palmkb8",
+    "veg_palmkb9",
+    "veg_palmkb10",
+    "veg_palmkb13",
+    "veg_palmkb14",
+    "veg_palmkbb11",
+    "veg_palwee01",
+    "veg_palwee02",
+    "veg_palwee03",
+    "veg_Pflowers01",
+    "veg_Pflowers02",
+    "veg_Pflowers2wee",
+    "veg_Pflowers03",
+    "veg_Pflowers04",
+    "veg_Pflowerswee",
+    "veg_procfpatch",
+    "veg_procfpatch01",
+    "veg_procfpatchwee",
+    "veg_procgrasspatch",
+    "veg_tree3",
+    "veg_treea1",
+    "veg_treea3",
+    "veg_treeb1",
+    "venice03Tr_laW2",
+    "venice04Tr_LAw2",
+    "venice_alpha",
+    "vgs_palm01",
+    "vgs_palm02",
+    "vgs_palm03",
+    "vgs_palm04",
+    "vgs_palmvtall",
+    "VgsN_nitree_b01",
+    "VgsN_nitree_b02",
+    "VgsN_nitree_g01",
+    "VgsN_nitree_g02",
+    "VgsN_nitree_r01",
+    "VgsN_nitree_r02",
+    "VgsN_nitree_y01",
+    "VgsN_nitree_y02",
+    // flags, banners, cables, washing lines (TyFMCGFX additions)
+    "kmb_flag", "flag1_dfx", "flag2_dfx", "flagpole1", "nf_flags", "washline01", "washline02", "laxrf_washline", "tramwires",
+    "sf_telpole", "telwire_01", "telewireslong", "telewires_01", "telewires_02", "lae_banner", "lan_banner", "bunting01",
+    nullptr };
+inline uint32_t Crc32Upper(const char* s)
+{
+    static uint32_t tab[256]; static bool init = false;
+    if (!init) { for (uint32_t i = 0; i < 256; ++i) { uint32_t c = i; for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1; tab[i] = c; } init = true; }
+    uint32_t k = 0xFFFFFFFFu;
+    for (; *s; ++s) { unsigned char c = (unsigned char)*s; if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A'); k = tab[(k ^ c) & 0xFF] ^ (k >> 8); }
+    return k;
+}
+inline uint32_t KeyOfName(const char* n) { State& g = G(); return g.keyGen ? g.keyGen(n) : Crc32Upper(n); }
+inline void BuildKeyList()
+{
+    State& g = G(); g.keyKind.clear();
+    for (int i = 0; kKnownModels[i]; ++i)
+    {
+        const Kind k = KindFromName(kKnownModels[i], 0, false);
+        g.keyKind[KeyOfName(kKnownModels[i])] = (int8_t)k;
+        g.keyKind[Crc32Upper(kKnownModels[i])] = (int8_t)k;
+    }
+}
+// game thread, CFileLoader::LoadObject / LoadTimeObject: an IDE line "id, modelname, txdname, ..." (commas or spaces)
+inline void OnIdeLine(const char* line)
+{
+    if (!line) return;
+    State& g = G();
+    char buf[96]; int n = 0;
+    for (; n < 95 && line[n]; ++n) buf[n] = (line[n] == ',' || line[n] == '\t') ? ' ' : line[n];
+    buf[n] = 0;
+    int id = -1; char nm[40] = "";
+    if (sscanf(buf, "%d %39s", &id, nm) != 2 || id < 0 || id >= 20000 || !nm[0]) return;
+    if (g.base[id] < 0) ++g.st.idsNamed;
+    g.base[id] = (int8_t)KindFromName(nm, 0, false);
+    if (g.cfg.debug && g.base[id] > 0) PS_FileLog("wind: IDE model %d '%s' -> %s", id, nm, g.base[id] == K_TREE ? "tree" : (g.base[id] == K_PLANT ? "plant" : "flex"));
 }
 
 inline Kind Classify(int mi)
@@ -96,18 +443,17 @@ inline Kind Classify(int mi)
     Kind k = K_NONE;
     if (info)
     {
-        // CBaseModelInfo (mobile): vtable, uint32 m_nKey, char m_szModelName[22], refs, txd, alpha, num2dfx, 2dfx idx, objinfo idx, uint16 m_nFlags
-        const size_t nameOff = sizeof(void*) + 4;
-        const size_t flagOff = sizeof(void*) == 8 ? 0x2c : 0x28;
-        char nm[23]; memcpy(nm, info + nameOff, 22); nm[22] = 0;
-        const unsigned fl = *(const unsigned short*)(info + flagOff);
-        const bool lod = (fl & 0x80u) != 0;
-        const unsigned special = (fl >> 11) & 0xFu;
-        k = KindFromName(nm, special, lod);
+        if (g.base[mi] >= 0) { k = (Kind)g.base[mi]; ++g.st.byName; }
+        else
+        {   // CBaseModelInfo: vtable, uint32 m_nKey (WindShader reads it at +8 on arm64 = right after the vtable)
+            const uint32_t key = *(const uint32_t*)(info + sizeof(void*));
+            auto it = g.keyKind.find(key);
+            if (it != g.keyKind.end()) { k = (Kind)it->second; ++g.st.byKey; }
+        }
         if (k == K_TREE && !g.cfg.trees) k = K_NONE;
         if (k == K_PLANT && !g.cfg.plants) k = K_NONE;
         if (k == K_FLEX && !g.cfg.flex) k = K_NONE;
-        if (g.cfg.debug && k != K_NONE) PS_FileLog("wind: model %d '%s' -> %s", mi, nm, k == K_TREE ? "tree (rigid trunk)" : (k == K_PLANT ? "plant" : "flex (flag / cable)"));
+        if (g.cfg.debug && k != K_NONE) PS_FileLog("wind: model %d -> %s", mi, k == K_TREE ? "tree (rigid trunk)" : (k == K_PLANT ? "plant" : "flex (flag / cable)"));
     }
     g.kind[mi] = (int8_t)k; ++g.st.models[(int)k];
     return k;
@@ -125,9 +471,11 @@ inline bool Init(Lookup h, const Cfg& c)
     g.rain = (float*)h("_ZN8CWeather4RainE");
     g.getModelIndex = (int (*)(void*))h("_ZN18CVisibilityPlugins17GetModelInfoIndexEP8RpAtomic");
     g.modelInfo = (void**)h("_ZN10CModelInfo16ms_modelInfoPtrsE");
+    g.keyGen = (uint32_t (*)(const char*))h("_ZN7CKeyGen15GetUppercaseKeyEPKc");
+    BuildKeyList();
     g.st.symbols = g.flags && g.getModelIndex && g.modelInfo;
-    snprintf(g.st.note, sizeof(g.st.note), "curShaderStateFlags=%p Wind=%p WindDir=%p Rain=%p GetModelInfoIndex=%p ms_modelInfoPtrs=%p",
-             (void*)g.flags, (void*)g.wind, (void*)g.windDir, (void*)g.rain, (void*)g.getModelIndex, (void*)g.modelInfo);
+    snprintf(g.st.note, sizeof(g.st.note), "curShaderStateFlags=%p Wind=%p WindDir=%p Rain=%p GetModelInfoIndex=%p ms_modelInfoPtrs=%p KeyGen=%p keys=%d",
+             (void*)g.flags, (void*)g.wind, (void*)g.windDir, (void*)g.rain, (void*)g.getModelIndex, (void*)g.modelInfo, (void*)g.keyGen, (int)g.keyKind.size());
     return g.st.symbols;
 }
 inline void SetCfg(const Cfg& c)

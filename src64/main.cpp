@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.7, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.8, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -48,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.7, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.8, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -56,6 +56,7 @@ static float* g_pWetRoads = nullptr;
 static float* g_pUnderWater = nullptr;
 static float* g_pVectorToSun = nullptr;    // CVector[16]
 static int*   g_pSunIndex = nullptr;       // CTimeCycle::m_CurrentStoredValue
+static int g_rtSkipped = 0, g_rtPassed = 0;   // 1.6.8 game real-time shadow requests replaced / kept
 static void*  g_pCamera = nullptr;         // &TheCamera
 static float* g_pFov = nullptr;            // CDraw::ms_fFOV
 static float* g_pAspect = nullptr;         // CDraw::ms_fAspectRatio
@@ -151,8 +152,9 @@ static float ComputeSun(float& su, float& sv)
     const size_t off = sizeof(void*) + 16;
     void* mp = *(void**)((char*)g_pCamera + off);
     if (!Readable(mp, 0x40)) { ++g_sunBad; return 0.f; }
-    const float* m = (const float*)mp;       // right@0 top@4 at@8 (16-byte rows)
-    const float* R = m; const float* U = m + 4; const float* F = m + 8;
+    const float* m = (const float*)mp;       // 1.6.8 fix: CMatrix rows are right@0, forward@4, up@8 (16-byte rows) - forward / up were swapped
+    const float* F = m + 4; const float* U = m + 8;
+    const float R[3] = { F[1] * U[2] - F[2] * U[1], F[2] * U[0] - F[0] * U[2], F[0] * U[1] - F[1] * U[0] };   // screen right = forward x up
     auto dot = [](const float* a, const float* b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; };
     auto len = [&](const float* a) { return sqrtf(dot(a, a)); };
     float lr = len(R), lu = len(U), lf = len(F);
@@ -179,7 +181,7 @@ static void LogConfig()
 {
     const PSSettings& c = g_cfg;
     PS_FileLog("config: Enabled=%d PostProcessing=%d WorldShaderPatches=%d Quality=%d Look=%d Deferred=%d", (int)c.enabled, (int)c.postFx, (int)c.worldPatch, c.quality, c.look, (int)c.deferredOn);
-    PS_FileLog("config: DynamicShadows Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f Cascades=%d CrashGuard=%d | SunShadows=%d",
+    PS_FileLog("config: Shadow Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f Cascades=%d CrashGuard=%d | SunShadows=%d",
                (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowCascades, (int)c.shadowGuard, (int)c.sunShadowsOn);
     PS_FileLog("config: DepthOfField Enabled=%d Mode=%d Strength=%.2f Aperture=%.2f Radius=%.2f FocusDistance=%.1f", (int)c.tiltShift, c.dofMode, c.tiltStrength, c.dofAperture, c.dofRadius, c.dofFocusDist);
     PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d FlagsAndCables=%d | Clouds Enabled=%d Opacity=%.2f Quality=%d Coverage=%.2f | VolumetricClouds=%d",
@@ -202,14 +204,14 @@ static void PeriodicLog()
                (int)g_cfg.shadows, g_guardTripped ? "SAFE MODE" : (g_guardActive ? "armed" : "ok"), (int)sh.ready, (int)sh.deferred, sh.captured, sh.replayed, sh.rejected,
                sh.rejBlend, sh.rejNoDepthWrite, sh.rejUntagged, sh.rejLod, sh.rejDistance, sh.resolution, sh.fade, sh.cpuMs, sh.note);
     const float el = sh.sunElevation, az = atan2f(sh.sunDir[1], sh.sunDir[0]) * 57.29578f;
-    PS_FileLog("sun: %02d:%02d dir=(%.3f %.3f %.3f) elevation=%.1f deg azimuth=%.1f deg source=%s timecyc Shdw=%d/%d x%.2f | SunShadows applied=%d skipped=%d",
+    PS_FileLog("sun: %02d:%02d dir=(%.3f %.3f %.3f) elevation=%.1f deg azimuth=%.1f deg source=%s timecyc Shdw=%d/%d x%.2f | SunShadows applied=%d skipped=%d | game rt shadows replaced=%d kept=%d",
                g_pClockH ? *g_pClockH : 0, g_pClockM ? *g_pClockM : 0, sh.sunDir[0], sh.sunDir[1], sh.sunDir[2], asinf(fminf(fmaxf(el, -1.f), 1.f)) * 57.29578f, az,
-               sh.sunSource == 1 ? "timecycle" : (sh.sunSource == 2 ? "light uniform" : "none"), sh.timecycRaw, sh.timecycMax, sh.timecycMul, pssun::S().applied, pssun::S().skipped);
+               sh.sunSource == 1 ? "timecycle" : (sh.sunSource == 2 ? "light uniform" : "none"), sh.timecycRaw, sh.timecycMax, sh.timecycMul, pssun::S().applied, pssun::S().skipped, g_rtSkipped, g_rtPassed);
     const PSDeferredStats& ds = Deferred_Stats();
     PS_FileLog("deferred: ready=%d passes=%d ao=%d vol=%d composite=%d dof-coc=%d taa=%d note='%s' | dof enabled=%d mode=%d", (int)ds.ready, ds.passes, (int)ds.ao, (int)ds.vol, (int)ds.composite, (int)ds.coc, (int)ds.taa, ds.note, (int)g_cfg.tiltShift, g_cfg.dofMode);
     pswind::Stats& w = pswind::S();
-    PS_FileLog("wind: hooked=%d wind=%.2f rain=%.2f amplitude=%.3f m dir=(%.2f %.2f) models tree=%d plant=%d flex=%d none=%d | draws/5s tree=%d plant=%d flex=%d | shaders patched=%d (rigid trunk %d) programs=%d failed=%d",
-               (int)w.hooked, w.wind, w.rain, w.amp, w.dirX, w.dirY, w.models[1], w.models[2], w.models[3], w.models[0], w.draws[1], w.draws[2], w.draws[3], w.patched, w.trunkVariants, w.programs, w.failed);
+    PS_FileLog("wind: hooked=%d wind=%.2f rain=%.2f amplitude=%.3f m dir=(%.2f %.2f) models tree=%d plant=%d flex=%d none=%d | draws/5s tree=%d plant=%d flex=%d | shaders patched=%d (rigid trunk %d) programs=%d failed=%d | names: IDE %d, by name %d, by key %d",
+               (int)w.hooked, w.wind, w.rain, w.amp, w.dirX, w.dirY, w.models[1], w.models[2], w.models[3], w.models[0], w.draws[1], w.draws[2], w.draws[3], w.patched, w.trunkVariants, w.programs, w.failed, w.idsNamed, w.byName, w.byKey);
     w.draws[0] = w.draws[1] = w.draws[2] = w.draws[3] = 0;
     psclouds::Stats& c = psclouds::S();
     PS_FileLog("clouds: hooked=%d posted=%u drawn=%u skipped=%u failed=%d", (int)c.hooked, c.posted, c.drawn, c.skipped, (int)c.failed);
@@ -553,7 +555,32 @@ DECL_HOOKv(CClouds_RenderBackground, short tr, short tg, short tb, short br, sho
     { if (Scene_PostEvent(PS_EV_CLOUDS)) ++psclouds::S().posted; }
 }
 
+// 1.6.8 [Clouds]: the 2.00 game has no CClouds::RenderBackground(short x8) export ("RenderBackground 0x0" in the log). Fallback:
+// CClouds::Render, the hook Real Clouds uses - it runs in RenderScene before the world, so the world still covers the clouds.
+DECL_HOOKv(CClouds_Render)
+{
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now(); const float d = std::chrono::duration<float>(now - last).count(); last = now;
+    if (g_cfg.enabled && g_cfg.skyCloudsOn && psclouds::Snapshot(nullptr, d))
+    { if (Scene_PostEvent(PS_EV_CLOUDS)) ++psclouds::S().posted; }
+    CClouds_Render();
+}
+
 // 1.6.5 [Wind]: render callbacks mark the atomic being drawn; EmuShader::EvaluateRenderFlags adds the wind flag bits (common/ps_wind.h)
+// 1.6.8 [Shadow] ReplaceGameShadows: while our sun shadow map is drawn (day, ready) the game's old real-time
+// shadow request for a ped / car is skipped, so CJ gets ONE shadow from the real sun instead of two that fight (flicker). At night,
+// in interiors or with Shadow off the game's own shadow is used as before.
+DECL_HOOKv(CRealTimeShadowManager_DoShadowThisFrame, void* self, void* phys)
+{
+    const PSShadowStats& sh = Shadow_Stats();
+    if (g_cfg.enabled && g_cfg.shadows && g_cfg.shadowReplaceGame && sh.ready && sh.fade > 0.5f) { ++g_rtSkipped; return; }
+    ++g_rtPassed;
+    CRealTimeShadowManager_DoShadowThisFrame(self, phys);
+}
+
+// 1.6.8 [Wind]: the game keeps no model names at run time, so they are taken while the IDE files load ("id, name, txd, ...")
+DECL_HOOKi(CFileLoader_LoadObject, const char* line) { const int r = CFileLoader_LoadObject(line); pswind::OnIdeLine(line); return r; }
+DECL_HOOKi(CFileLoader_LoadTimeObject, const char* line) { const int r = CFileLoader_LoadTimeObject(line); pswind::OnIdeLine(line); return r; }
 DECL_HOOKv(EmuShader_EvaluateRenderFlags) { EmuShader_EvaluateRenderFlags(); pswind::AdjustFlags(); }
 DECL_HOOKv(CustomBuildingRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); CustomBuildingRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
 DECL_HOOKv(CustomBuildingDNRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); CustomBuildingDNRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
@@ -1047,6 +1074,16 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         wc.trees = g_cfg.windTrees; wc.plants = g_cfg.windPlants; wc.flex = g_cfg.windFlex; wc.debug = g_cfg.windDebug || g_cfg.logVerbose;
         const bool sym = pswind::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hW, n); }, wc);
         PS_FileLog("wind: symbols %s (%s)", sym ? "ok" : "MISSING", pswind::S().note);
+        {   // 1.6.8: model names from the IDE loader (must be hooked before the game loads its data - OnModLoad is early enough)
+            const char* kLo = "_ZN11CFileLoader10LoadObjectEPKc"; const char* kLt = "_ZN11CFileLoader14LoadTimeObjectEPKc";
+            int ide = 0;
+            if (aml->GetSym(hGame, kLo)) { HOOKSYM(CFileLoader_LoadObject, hGame, kLo); ++ide; }
+            if (aml->GetSym(hGame, kLt)) { HOOKSYM(CFileLoader_LoadTimeObject, hGame, kLt); ++ide; }
+            {   const char* kRt = "_ZN22CRealTimeShadowManager16DoShadowThisFrameEP9CPhysical";
+                if (aml->GetSym(hGame, kRt)) HOOKSYM(CRealTimeShadowManager_DoShadowThisFrame, hGame, kRt);
+                PS_FileLog("shadows: game real-time shadow hook %s (ReplaceGameShadows=%d)", aml->GetSym(hGame, kRt) ? "ok" : "MISSING", (int)g_cfg.shadowReplaceGame); }
+            PS_FileLog("wind: model names from the IDE loader %s (%d/2 hooked), key fallback %d keys", ide ? "ON" : "MISSING", ide, (int)pswind::G().keyKind.size());
+        }
         const char* kEval = "_ZN9EmuShader19EvaluateRenderFlagsEv";
         const char* kCB[4] = { "_ZN23CCustomBuildingPipeline18CustomPipeRenderCBEP10RwResEntryPvhj", "_ZN25CCustomBuildingDNPipeline18CustomPipeRenderCBEP10RwResEntryPvhj",
                                "_Z32_rxOpenGLDefaultAllInOneRenderCBP10RwResEntryPvhj", "_Z30_rpMatFXOpenGLAllInOneRenderCBP10RwResEntryPvhj" };
@@ -1069,10 +1106,15 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         static void* s_hC; s_hC = hGame;
         psclouds::Cfg cc; cc.on = g_cfg.skyCloudsOn; cc.opacity = g_cfg.skyCloudOpacity; cc.coverage = g_cfg.skyCloudCoverage; cc.speed = g_cfg.skyCloudSpeed; cc.quality = g_cfg.skyCloudQuality;
         const bool ok = psclouds::Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hC, n); }, cc);
-        const char* kBg = "_ZN7CClouds16RenderBackgroundEssssssss";
-        if (ok && Scene_Stats().rqSymbols) { HOOKSYM(CClouds_RenderBackground, hGame, kBg); psclouds::S().hooked = true; }
-        PS_FileLog("clouds: %s - RenderBackground %p (%s)", psclouds::S().hooked ? (g_cfg.skyCloudsOn ? "ON" : "hooked, Enabled = 0") : "OFF (symbols or render-queue events missing)",
-                   (void*)aml->GetSym(hGame, kBg), psclouds::S().note);
+        const char* kBg = "_ZN7CClouds16RenderBackgroundEssssssss"; const char* kRn = "_ZN7CClouds6RenderEv";
+        const char* via = "none";
+        if (ok && Scene_Stats().rqSymbols)
+        {
+            if (aml->GetSym(hGame, kBg)) { HOOKSYM(CClouds_RenderBackground, hGame, kBg); psclouds::S().hooked = true; via = "CClouds::RenderBackground"; }
+            else if (aml->GetSym(hGame, kRn)) { HOOKSYM(CClouds_Render, hGame, kRn); psclouds::S().hooked = true; via = "CClouds::Render (like Real Clouds)"; }
+        }
+        PS_FileLog("clouds: %s - hooked via %s, RenderBackground %p Render %p (%s)", psclouds::S().hooked ? (g_cfg.skyCloudsOn ? "ON" : "hooked, Enabled = 0") : "OFF (symbols or render-queue events missing)",
+                   via, (void*)aml->GetSym(hGame, kBg), (void*)aml->GetSym(hGame, kRn), psclouds::S().note);
     }
     LogHooks(hGame);
     SetupSAUtils();

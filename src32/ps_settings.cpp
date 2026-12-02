@@ -68,11 +68,11 @@ static const Field kFields[] = {
     F("Technicolor", "Brightness", techBright) F("Technicolor", "Saturation", techSat)
     B("PerformanceOverlay", "Enabled", perfOverlay) I("PerformanceOverlay", "Corner", perfCorner)
     B("ImprovedZFighting", "Enabled", zfix) F("ImprovedZFighting", "NearClip", nearClip)
-    B("DynamicShadows", "Enabled", shadows) F("DynamicShadows", "Strength", shadowStrength) I("DynamicShadows", "Resolution", shadowRes)
-    F("DynamicShadows", "Distance", shadowDist) I("DynamicShadows", "UpdateEvery", shadowEvery) F("DynamicShadows", "Softness", shadowSoft)
-    F("DynamicShadows", "Bias", shadowBias) F("DynamicShadows", "MinSunElevation", shadowMinSun) F("DynamicShadows", "SunSmoothing", sunSmoothing)
-    B("DynamicShadows", "ShowDebug", shadowDebug)
-    E("DynamicShadows", "SunSource", sunSource, PS_SunSourceNames, 3) B("DynamicShadows", "TimecycStrength", shadowTimecyc) B("DynamicShadows", "CrashGuard", shadowGuard)
+    B("Shadow", "Enabled", shadows) F("Shadow", "Strength", shadowStrength) I("Shadow", "Resolution", shadowRes)
+    F("Shadow", "Distance", shadowDist) I("Shadow", "UpdateEvery", shadowEvery) F("Shadow", "Softness", shadowSoft)
+    F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "SunSmoothing", sunSmoothing)
+    B("Shadow", "ShowDebug", shadowDebug)
+    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "ReplaceGameShadows", shadowReplaceGame)
     B("CelShading", "Enabled", cel) F("CelShading", "Levels", celLevels) F("CelShading", "Amount", celAmount)
     B("CelShading", "World", celWorld) F("CelShading", "WorldLevels", celWorldLevels)
     B("Outlines", "Enabled", outline) F("Outlines", "Strength", outlineStrength) F("Outlines", "Threshold", outlineThreshold)
@@ -148,7 +148,7 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
         char* nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
         char* p = line; while (*p == ' ' || *p == '\t') ++p;
         if (!*p || *p == '#' || *p == ';') continue;
-        if (*p == '[') { char* e = strchr(p, ']'); if (e) { *e = 0; snprintf(sec, sizeof(sec), "%s", p + 1); } continue; }
+        if (*p == '[') { char* e = strchr(p, ']'); if (e) { *e = 0; snprintf(sec, sizeof(sec), "%s", p + 1); if (!strcasecmp(sec, "DynamicShadows")) snprintf(sec, sizeof(sec), "Shadow"); } continue; }   // 1.6.8: [DynamicShadows] -> [Shadow]
         char* eq = strchr(p, '='); if (!eq) continue;
         *eq = 0; char* key = p; char* val = eq + 1;
         for (char* t = eq - 1; t >= key && (*t == ' ' || *t == '\t'); --t) *t = 0;

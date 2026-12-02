@@ -32,6 +32,7 @@ void   Shadow_Configure(const PSSettings& s, int perfLevel);   // once per frame
 void   Shadow_SetTimecyc(float mul, int raw, int rawMax, bool valid);   // strength multiplier derived from CTimeCycle::m_nShadowStrength (timecyc.dat)
 void   Shadow_SetSunHint(const float v[3], bool valid);        // CTimeCycle::m_VectorToSun[current] (points TOWARD the sun); once per frame before Shadow_EndFrame
 bool   Shadow_WantCapture();                                   // true while this frame's draws are being recorded
+void   Shadow_SetCameraPos(const float p[3]);              // 1.6.8: game camera position (game thread, every frame)
 void   Shadow_SetCaptureSource(int src);                       // 1.6.7: 1 = rqDrawIndexed, 2 = glDrawElements (GOT hook, like Real Shadow Sun)
 void   Shadow_RecordDraw(int mode, int count, uintptr_t offset);   // call right AFTER the game issued the draw
 void   Shadow_EndFrame();

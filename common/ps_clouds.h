@@ -1,4 +1,4 @@
-// TyFMCGFX 1.6.5 [Clouds] - a ray-marched cloud layer in the sky (GTA SA 2.00 armv7 and 2.10 arm64, GLES 2.0 shaders).
+// TyFMCGFX 1.6.5 [Clouds] (1.6.8: camera axes fixed - flat layer in true perspective; CClouds::Render fallback; far-plane composite) - a ray-marched cloud layer in the sky (GTA SA 2.00 armv7 and 2.10 arm64, GLES 2.0 shaders).
 //
 // How it works (own implementation; the approach was studied in the unlicensed "Cloud Shader and Color correction" (RealClouds)
 // binaries with Ghidra 12.2, see docs/RESEARCH_RealClouds.md - no code or shader text was copied):
@@ -70,7 +70,7 @@ inline bool Init(Lookup h, const Cfg& c)
     g.vecToSun = (float*)h("_ZN10CTimeCycle13m_VectorToSunE"); g.sunIdx = (int*)h("_ZN10CTimeCycle20m_CurrentStoredValueE");
     g.wind = (float*)h("_ZN8CWeather4WindE"); g.windDir = (float*)h("_ZN8CWeather7WindDirE"); g.rain = (float*)h("_ZN8CWeather4RainE");
     g.userPause = (bool*)h("_ZN6CTimer11m_UserPauseE"); g.codePause = (bool*)h("_ZN6CTimer11m_CodePauseE");
-    g.st.symbols = g.camera && g.vecToSun && g.sunIdx && h("_ZN7CClouds16RenderBackgroundEssssssss");
+    g.st.symbols = g.camera && g.vecToSun && g.sunIdx && (h("_ZN7CClouds16RenderBackgroundEssssssss") || h("_ZN7CClouds16RenderBackgroundEsssssss") || h("_ZN7CClouds6RenderEv"));   // 1.6.8: Render fallback
     snprintf(g.st.note, sizeof(g.st.note), "TheCamera=%p VectorToSun=%p FOV=%p Wind=%p Rain=%p", g.camera, (void*)g.vecToSun, (void*)g.fov, (void*)g.wind, (void*)g.rain);
     return g.st.symbols;
 }
@@ -85,7 +85,11 @@ inline bool Snapshot(const short* sky6, float dt)
     void* mp = *(void**)((char*)g.camera + sizeof(void*) + 16);       // CPlaceable::m_matrix
     if (!Readable(mp, 0x40)) return false;
     const float* m = (const float*)mp;
-    for (int i = 0; i < 3; ++i) { s.R[i] = m[i]; s.U[i] = m[4 + i]; s.F[i] = m[8 + i]; s.pos[i] = m[12 + i]; }
+    // 1.6.8 fix: GTA's CMatrix rows are right, FORWARD, UP, pos (RenderWare's are right, up, at). 1.6.5-1.6.7 used row 1 as "up" and
+    // row 2 as "forward", so every cloud ray was traced as if the camera looked straight up: the whole layer bent into a circle.
+    for (int i = 0; i < 3; ++i) { s.F[i] = m[4 + i]; s.U[i] = m[8 + i]; s.pos[i] = m[12 + i]; }
+    // screen right = forward x up (z-up world), never mirrored whatever sign the game keeps in row 0
+    s.R[0] = s.F[1] * s.U[2] - s.F[2] * s.U[1]; s.R[1] = s.F[2] * s.U[0] - s.F[0] * s.U[2]; s.R[2] = s.F[0] * s.U[1] - s.F[1] * s.U[0];
     auto len = [](const float* a) { return sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); };
     const float lr = len(s.R), lu = len(s.U), lf = len(s.F);
     if (!(lr > 0.9f && lr < 1.1f && lu > 0.9f && lu < 1.1f && lf > 0.9f && lf < 1.1f)) return false;
@@ -120,6 +124,12 @@ inline bool Snapshot(const short* sky6, float dt)
 static const char* const kVS =
     "attribute vec2 aPos; varying vec2 vUV;\n"
     "void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+
+// 1.6.8: the composite is drawn at the far plane with depth test LEQUAL: it only lands where nothing was drawn yet (the sky), so
+// the clouds can never cover a building, tree, car or CJ - also when the hook point is after some of the world (CClouds::Render)
+static const char* const kVSComp =
+    "attribute vec2 aPos; varying vec2 vUV;\n"
+    "void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 1.0, 1.0); }\n";
 
 static const char* const kFSHead =
     "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
@@ -224,7 +234,7 @@ inline bool EnsureGL(int w, int h)
     }
     if (!g.comp)
     {
-        g.comp = Link(kVS, kCompFS, nullptr, nullptr);
+        g.comp = Link(kVSComp, kCompFS, nullptr, nullptr);
         if (!g.comp) { g.st.failed = true; return false; }
         g.cuTex = glGetUniformLocation(g.comp, "uTex");
     }
@@ -277,7 +287,7 @@ inline void Render()
     glUseProgram(g.prog);
     glUniform3f(g.uR, s.R[0], s.R[1], s.R[2]); glUniform3f(g.uU, s.U[0], s.U[1], s.U[2]); glUniform3f(g.uF, s.F[0], s.F[1], s.F[2]);
     glUniform4f(g.uCam, s.pos[0], s.pos[1], s.pos[2], (float)fmod(g.t, 3600.0));
-    glUniform4f(g.uProj, s.tanX, s.tanY, 420.f, 380.f);
+    glUniform4f(g.uProj, s.tanX, s.tanY, 650.f, 420.f);     // 1.6.8: base 650 m (above most hills), 420 m thick
     glUniform4f(g.uSun, s.sun[0], s.sun[1], s.sun[2], e);
     glUniform4f(g.uOpt, g.cfg.coverage, 1.0f + 0.6f * s.rain, g.cfg.opacity, s.rain);
     glUniform4f(g.uWind, g.off[0], g.off[1], 0.f, 0.f);
@@ -289,9 +299,12 @@ inline void Render()
     glDrawArrays(GL_TRIANGLES, 0, 3);
     // composite over the sky
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb); glViewport(vp[0], vp[1], vp[2], vp[3]);
+    GLint oldDepthFunc = GL_LESS; glGetIntegerv(GL_DEPTH_FUNC, &oldDepthFunc);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
     glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     glUseProgram(g.comp); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, g.tex); glUniform1i(g.cuTex, 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDepthFunc((GLenum)oldDepthFunc);
     int errs = 0; while (glGetError() != GL_NO_ERROR) ++errs;
     gs.Restore();
     if (errs > 4) { g.st.failed = true; PS_FileLog("clouds: GL errors (%d) - clouds off", errs); return; }

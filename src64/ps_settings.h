@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.7"
+#define PS_VERSION     "1.6.8"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #define PS_BUTTON_HIDDEN_BELOW 0.06f            // 64-bit: anything below = 0 = invisible (an old 0.05 from the 32-bit range included)
@@ -126,7 +126,7 @@ struct PSSettings
     // ---- [ImprovedZFighting] ----
     bool  zfix         = false;
     float nearClip     = 0.30f;
-    // ---- [DynamicShadows] sun shadow map (buildings, trees, vehicles cast onto the world) ----
+    // ---- [Shadow] (was [DynamicShadows]) real sun shadow map (buildings, trees, vehicles cast onto the world) ----
     bool  shadows      = true;
     int   shadowMethod = 0;          // 0 = Deferred (screen-space mask from the scene depth, the libZyZyGFX64 way), 1 = In-shader (1.4.2 receivers)
     bool  shadowMaskHalf = false;    // deferred: build the mask at half resolution (faster, slightly softer edges)
@@ -141,6 +141,7 @@ struct PSSettings
     bool  shadowDebug  = false;      // overlay the shadow map in a corner
     int   sunSource    = 0;          // 0 = Auto (game's time-cycle sun vector, falls back to the light uniform), 1 = time-cycle sun only, 2 = light uniform only
     bool  shadowTimecyc = true;      // shadow strength follows timecyc.dat (the 'Shdw' column) by hour and weather
+    bool  shadowReplaceGame = true;  // 1.6.8 [Shadow] ReplaceGameShadows: while Shadow draws, the game's old real-time ped / car shadow is skipped (no double shadow, no CJ flicker)
     bool  shadowGuard  = true;       // crash guard: shadows switch themselves off after a launch that did not survive
     bool  shadowRetry  = false;      // runtime only (menu button): clear the crash guard
     float shadowTint   = 0.35f;      // colour of the shadowed part (fragment/shadows.glsl, PS_ShadowTint): 0 = plain darkening
@@ -196,9 +197,9 @@ struct PSSettings
     float taaBlend     = 0.86f;
     bool  fsrOn        = false;      // [FSR] FidelityFX Super Resolution 1 RCAS sharpening + edge reconstruction (EASU-style)
     float fsrSharpness = 0.35f;
-    bool  shadowPcss   = true;       // [DynamicShadows] PCSS: contact-hardening penumbra (blocker search)
-    bool  shadowBlurOn = true;       // [DynamicShadows] soft shadow mask: depth-aware gaussian blur of the mask
-    int   shadowCascades = 2;        // [DynamicShadows] 2 or 4 cascades
+    bool  shadowPcss   = true;       // [Shadow] PCSS: contact-hardening penumbra (blocker search)
+    bool  shadowBlurOn = true;       // [Shadow] soft shadow mask: depth-aware gaussian blur of the mask
+    int   shadowCascades = 2;        // [Shadow] 2 or 4 cascades
     // ---- 1.6.0: features of ZyZGfx 2.0 (found with Ghidra in libZyZGfx64.so 2.0.7, ported to the deferred pipeline) ----
     bool  dynLightsOn  = true;       // [DynamicLights] street lamps / neon / car lamps / point lights shade the world (CShadows + CPointLights hooks)
     float dynLightStrength = 1.0f;

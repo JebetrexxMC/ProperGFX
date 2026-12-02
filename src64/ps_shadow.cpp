@@ -497,7 +497,7 @@ bool DefEnsurePrograms()
         D.checked = true;
         const char* ver = (const char*)glGetString(GL_VERSION);
         D.es3 = ver && strstr(ver, "OpenGL ES 3") != nullptr;
-        if (!D.es3) { D.failed = true; Note("dynamic shadows need OpenGL ES 3.0 (this GPU / driver only has ES 2)"); return false; }
+        if (!D.es3) { D.failed = true; Note("Shadow needs OpenGL ES 3.0 (this GPU / driver only has ES 2)"); return false; }
     }
     if (D.caster.id && D.mask.id && D.apply) return true;
     if (!D.caster.id)
@@ -811,7 +811,7 @@ void Shadow_Configure(const PSSettings& s, int level)
     G.enabled = s.enabled && s.shadows && !G.failed && !G.noHighp;
     G.stats.enabled = G.enabled;
     if (!G.enabled && !G.failed && !G.noHighp)
-        Note(!s.enabled ? "off: TyFMCGFX master switch is off" : "off: DynamicShadows is unchecked (the Low preset turns it off - pick Medium or High)");
+        Note(!s.enabled ? "off: TyFMCGFX master switch is off" : "off: Shadow is unchecked (the Low preset turns it off - pick Medium or High)");
     else if (G.enabled && !was) Note("starting (deferred)...");
     G.s.shadowMethod = 0;                                       // 1.4.6: always Deferred (like libZyZGFX64) - the 1.4.2 in-shader method is gone
     G.stats.deferred = true;
@@ -1066,7 +1066,19 @@ void Shadow_EndFrame()
     if (!G.enabled) return;
     int every = G.s.shadowEvery * (G.level >= 3 ? 3 : (G.level >= 2 ? 2 : 1));
     if (every < 1) every = 1;
-    G.capturing = (G.frame % (uint32_t)every) == 0;
+    // 1.6.8 CJ flicker fix: the mask is rebuilt every frame but the casters only every N frames, so a moving CJ was shadowed by his
+    // own copy from N frames ago. While the camera moves (> 4 cm per frame) the casters are redrawn every frame (every 2nd at level 2+).
+    static float s_lastCam[3] = { 0, 0, 0 }; static uint32_t s_lastMap = 0;
+    bool moving = false; float cp[3];
+    if (GameCamPos(cp))
+    {
+        const float dx = cp[0] - s_lastCam[0], dy = cp[1] - s_lastCam[1], dz = cp[2] - s_lastCam[2];
+        moving = dx * dx + dy * dy + dz * dz > 0.0016f;
+        memcpy(s_lastCam, cp, sizeof(s_lastCam));
+    }
+    const uint32_t moveEvery = G.level >= 2 ? 2u : 1u;
+    G.capturing = (G.frame % (uint32_t)every) == 0 || (moving && G.frame - s_lastMap >= moveEvery);
+    if (G.capturing) s_lastMap = G.frame;
     if (G.capturing) { G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.haveCam = G.haveDir = false; G.stats.rejected = 0; G.stats.otherTargets = 0; G.stats.rejBlend = G.stats.rejNoDepthWrite = G.stats.rejNoIndexBuffer = G.stats.rejVertexFormat = G.stats.rejNoShaderInfo = G.stats.rejMode = G.stats.rejDistance = G.stats.rejStale = G.stats.rejUntagged = G.stats.rejLod = 0; }
 }
 
