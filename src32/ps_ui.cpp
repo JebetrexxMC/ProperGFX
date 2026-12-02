@@ -3,6 +3,7 @@
 #include "ps_features.h"
 #include "ps_guide.h"
 #include "ps_log.h"
+#include "ps_livelog.h"
 #include "ps_fx.h"
 #include "ps_world.h"
 #include "ps_lut.h"
@@ -566,6 +567,12 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
 
     // ---------------------------------------------------------------- status & menu
     } if (Page(page, P_STATUS, "STATUS")) {
+    if (ImGui::CollapsingHeader("Live log - wind, clouds, shadows", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        bool ov = s.logOverlay;
+        pslive::DrawPanel(s.enabled && s.windOn, s.enabled && s.skyCloudsOn, &ov, g_fontPx);
+        if (ov != s.logOverlay) { s.logOverlay = ov; g_dirty = true; }
+    }
     if (ImGui::CollapsingHeader("Renderer & performance"))
     {
         ImGui::TextWrapped("Renderer: %s", st.fxStatus);
@@ -895,6 +902,7 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
         dl->AddImage((ImTextureID)(intptr_t)st.shadowTex, p0, p1, ImVec2(0, 1), ImVec2(1, 0));
         dl->AddText(ImVec2(p0.x + 4, p0.y + 2), IM_COL32(255, 220, 120, 255), "shadow map");
     }
+    if (s.logOverlay) pslive::DrawOverlay(s.enabled && s.windOn, s.enabled && s.skyCloudsOn, W, H, g_fontPx);
     if (s.perfOverlay) psperf::Draw(ImGui::GetIO().DeltaTime, W, H, s.perfCorner, g_fontPx);
     if (s.showButton) DrawButton(s, W, H, st);
     else { std::lock_guard<std::mutex> l(g_mx); g_rects[0].valid = false; }

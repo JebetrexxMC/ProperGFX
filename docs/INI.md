@@ -68,6 +68,7 @@ Quality presets (Low / Medium / High / Ultra) set these too: Ultra turns on 4 ca
 | Clouds | Enabled / Opacity / Coverage / Speed | 1 / 0.6 / 0.5 / 1.0 | Ray-marched cloud layer after the sky |
 | Clouds | Quality | 1 | 0 = flat layer, 1 = 5 steps, 2 = 8 steps |
 | Log | Verbose | 0 | 1 = more detail in `tyfmcgfx_log.txt` |
+| Log | ShowStatusOnScreen | 0 | 1.6.6: wind / clouds status lines drawn top-left while playing (also in the menu: Status > Live log) |
 | DepthOfField | Strength / Aperture / Radius | 0.5 / 0.6 / 0.7 | New, softer defaults (were 0.8 / 1.0 / 1.0; old defaults are replaced once) |
 
 Log: `files/TyFMCGFX/tyfmcgfx_log.txt` (previous run: `tyfmcgfx_log_prev.txt`).

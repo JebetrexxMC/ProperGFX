@@ -5,6 +5,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <mutex>
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
@@ -16,15 +17,46 @@
 #define PS_LOG_MAX_BYTES (512 * 1024)
 inline char* PS_LogFilePath() { static char p[640] = ""; return p; }   // one buffer for the whole .so
 inline int&  PS_LogLines()    { static int n = 0; return n; }
+// 1.6.6: the last lines are also kept in memory, so the mod menu (Status > Live log) and the on-screen status can show them on the
+// phone without opening the file. The newest periodic wind / clouds / shadows / sun / DoF status lines are kept in their own slots.
+enum { PS_LOGSLOT_WIND, PS_LOGSLOT_CLOUDS, PS_LOGSLOT_SHADOWS, PS_LOGSLOT_SUN, PS_LOGSLOT_DOF, PS_LOGSLOT_COUNT };
+#define PS_LOGMEM_LINES 120
+struct PSLogMem
+{
+    std::mutex mx;
+    char ring[PS_LOGMEM_LINES][256];
+    int  head = 0, count = 0;
+    char slot[PS_LOGSLOT_COUNT][512];
+    unsigned gen = 0;
+    PSLogMem() { memset(ring, 0, sizeof(ring)); memset(slot, 0, sizeof(slot)); }
+};
+inline PSLogMem& PS_LogMem() { static PSLogMem m; return m; }
+static inline int PS_LogSlotOf(const char* line)
+{
+    if (!strncmp(line, "wind: hooked=", 13))   return PS_LOGSLOT_WIND;
+    if (!strncmp(line, "clouds: hooked=", 15)) return PS_LOGSLOT_CLOUDS;
+    if (!strncmp(line, "shadows: on=", 12))    return PS_LOGSLOT_SHADOWS;
+    if (!strncmp(line, "sun: ", 5))            return PS_LOGSLOT_SUN;
+    if (!strncmp(line, "dof: enabled=", 13))   return PS_LOGSLOT_DOF;
+    return -1;
+}
 static inline void PS_LogWriteRaw(const char* line)
 {
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "TyFMCGFX", "%s", line);
 #endif
+    time_t t = time(nullptr); struct tm lt; localtime_r(&t, &lt);
+    char stamp[16]; snprintf(stamp, sizeof(stamp), "[%02d:%02d:%02d]", lt.tm_hour, lt.tm_min, lt.tm_sec);
+    {   // in-memory copy first: works even when no folder is writable
+        PSLogMem& m = PS_LogMem(); std::lock_guard<std::mutex> l(m.mx);
+        snprintf(m.ring[m.head], sizeof(m.ring[0]), "%s %s", stamp, line);
+        m.head = (m.head + 1) % PS_LOGMEM_LINES; if (m.count < PS_LOGMEM_LINES) ++m.count;
+        int sl = PS_LogSlotOf(line); if (sl >= 0) snprintf(m.slot[sl], sizeof(m.slot[0]), "%s %s", stamp, line);
+        ++m.gen;
+    }
     char* path = PS_LogFilePath(); if (!path[0]) return;
     FILE* f = fopen(path, "ab"); if (!f) return;
-    time_t t = time(nullptr); struct tm lt; localtime_r(&t, &lt);
-    fprintf(f, "[%02d:%02d:%02d] %s\n", lt.tm_hour, lt.tm_min, lt.tm_sec, line);
+    fprintf(f, "%s %s\n", stamp, line);
     fclose(f);
     ++PS_LogLines();
 }

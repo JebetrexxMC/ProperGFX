@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.5 (formerly Proper GFX Mobile): feature status
+# TyFMCGFX 1.6.6 (formerly Proper GFX Mobile): feature status
 
 The 1.5.0 deferred screen-space features (AO / GI, skylight, ambient, contact shadows, volumetrics, clouds, PBR sky, aurora, SSR, rain, caustics, TAA, FSR, depth DoF, 4 cascades + PCSS) are in the **64-bit** build (GTA SA 2.10, GLSL ES 3.00). The 32-bit build (2.00) gets the new menu style, the icon button and the menu fix.
 
@@ -79,6 +79,6 @@ Legend: ✅ implemented · 🟡 approximated · ❌ not possible on this engine 
 | 69 | Lit / living windows, PBR material highlights, render scale (ZyZ 2.0) | ❌ not ported | Need ZyZ's own per-model texture tables / a lower-resolution scene target the game does not provide; left out on purpose. |
 | 70 | Wind on trees, grass, plants, flags, cables | ✅ implemented | 1.6.5 `[Wind]` (both builds): own shader variants per model kind; leaves flutter, trunks stay rigid, cacti / dead trees / stumps / LOD never move. Not on `CPlantMgr` procedural grass. |
 | 71 | Sky clouds | 🟡 approximated | 1.6.5 `[Clouds]` (both builds): half-res ray-marched cloud layer after the sky, sun / rain / wind driven (a layer, not a full 3D volume). |
-| 72 | Run log with live status | ✅ implemented | 1.6.5: time-stamped `tyfmcgfx_log.txt` (GPU, settings, hooks, every ~5 s shadows / sun / DoF / wind / clouds). |
+| 72 | Run log with live status | ✅ implemented | 1.6.5: time-stamped `tyfmcgfx_log.txt` (GPU, settings, hooks, every ~5 s shadows / sun / DoF / wind / clouds). 1.6.6: Status > Live log in the mod menu + optional on-screen wind / clouds status. |
 
 **Totals:** 35 implemented, 16 approximated, 18 not possible / not ported (out of 69).

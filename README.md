@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.5 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.6 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -14,6 +14,11 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.6 - live wind / clouds log on the phone
+* **Live log in the mod menu (both builds)**: Status > "Live log - wind, clouds, shadows" shows whether wind and clouds are active right now (green = working, yellow = waiting / off, red = not active, with the reason), live counters (wind strength, rain, sway, trees / plants / flags classified, wind shaders patched, rigid-trunk variants, clouds drawn / posted / skipped), and the last 120 lines of `tyfmcgfx_log.txt`. Filter: all lines, wind and clouds only, or just the newest status lines (wind, clouds, shadows, sun, DoF). Works even when the log file cannot be written.
+* **On-screen status (both builds)**: "Show wind / clouds status on screen" (ini `[Log] ShowStatusOnScreen`, default 0) draws the two status lines in the top-left corner while playing.
+* **Release zip**: only the two libraries and the `files/TyFMCGFX` assets (example LUTs; the third-party license notices are in `files/TyFMCGFX/THIRD_PARTY_NOTICES.md`).
 
 ## 1.6.5 - wind, clouds, DoF fix, real run log
 * **[Wind] (both builds, new)**: trees, grass, bushes, plants, flags, banners, washing lines and cables sway in the game's wind, like the PC version. Strength and direction follow `CWeather::Wind` / `WindDir`, stronger in rain and storms, paused with the game. **Tree trunks stay rigid**: only the leaves / needles / fronds flutter, the trunk only bends a few centimetres at the top. **Cacti never move** (also Joshua trees, agave, rocks, logs, dead trees, stumps, LOD models). Settings: Enabled, Intensity, Speed, RainBoost, Trees, Plants, FlagsAndCables, LogModels. Built after studying WindShader 3.0 in Ghidra ([docs/RESEARCH_WindShader.md](docs/RESEARCH_WindShader.md)): its single global height mask is why its trunks sway like leaves. WindShader is 64-bit only; TyFMCGFX wind runs on 32-bit (2.00) and 64-bit (2.10).

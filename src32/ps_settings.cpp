@@ -81,7 +81,7 @@ static const Field kFields[] = {
     B("Wind", "Enabled", windOn) F("Wind", "Intensity", windIntensity) F("Wind", "Speed", windSpeed) F("Wind", "RainBoost", windRainBoost)
     B("Wind", "Trees", windTrees) B("Wind", "Plants", windPlants) B("Wind", "FlagsAndCables", windFlex) B("Wind", "LogModels", windDebug)
     B("Clouds", "Enabled", skyCloudsOn) F("Clouds", "Opacity", skyCloudOpacity) I("Clouds", "Quality", skyCloudQuality) F("Clouds", "Coverage", skyCloudCoverage) F("Clouds", "Speed", skyCloudSpeed)
-    B("Log", "Verbose", logVerbose)
+    B("Log", "Verbose", logVerbose) B("Log", "ShowStatusOnScreen", logOverlay)
     F("Menu", "Scale", uiScale)
 };
 static const int kFieldCount = (int)(sizeof(kFields) / sizeof(kFields[0]));
