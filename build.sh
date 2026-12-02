@@ -22,6 +22,9 @@ build() { # triple out srcdir extra
   SRCS="$(ls "$HERE/$3"/*.cpp | tr '\n' ' ') $COMMONSRC"
   "$TC/clang++" --target=$1 $FLAGS -I"$HERE/$3" $4 $SRCS $LINK -o "$OUT/$2"
   "$TC/llvm-strip" --strip-unneeded "$OUT/$2"
+  # 1.6.9 hotfix: refuse a library Android cannot load (1.6.9 shipped an unresolved C++ symbol -> mod never started, no log)
+  BAD="$("$TC/llvm-nm" -D --undefined-only "$OUT/$2" | awk '{print $NF}' | grep -Ev '@LIBC|^gl|^egl|^__android_log_|^__cxa_thread_atexit_impl$' || true)"
+  if [ -n "$BAD" ]; then echo "ERROR: $2 has unresolved symbols the device cannot provide:"; echo "$BAD"; rm -f "$OUT/$2"; exit 1; fi
   ls -la "$OUT/$2"
 }
 build armv7a-linux-androideabi21 libTyFMCGFX32.so src32 "-mfloat-abi=softfp -mfpu=neon"

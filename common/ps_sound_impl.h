@@ -16,7 +16,7 @@
 #undef C
 #undef R
 
-void PS_FileLog(const char* fmt, ...);
+// (no logging here: PS_FileLog is static inline in ps_log.h - main.cpp logs pssnd::S() after Init)
 
 namespace pssnd {
 namespace {
@@ -149,7 +149,6 @@ void Init(const char* folder)
         g_trigger[s] = 0; g_seen[s] = 0; g_pos[s] = 1e18;
     }
     g_st.aaudio = LoadAA();
-    PS_FileLog("sounds: %d from sounds/*.ogg, %d synthesized by the mod, playback %s", g_st.fromFile, g_st.synthesized, g_st.aaudio ? "AAudio" : g_st.note);
 }
 void Configure(bool on, float v) { g_on = on; g_vol = v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 void Play(int id)

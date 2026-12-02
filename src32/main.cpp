@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.9, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.10, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -44,7 +44,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.9, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.10, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -693,6 +693,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     LogConfig();
     UI_SetIniPath(g_iniPath);
     pssnd::Init(g_dir);                     // 1.6.9 menu sounds: sounds/*.ogg or the built-in synth
+    { const pssnd::Stats& ss = pssnd::S(); PS_FileLog("sounds: %d from sounds/*.ogg, %d synthesized by the mod, playback %s", ss.fromFile, ss.synthesized, ss.aaudio ? "AAudio (opens on the first click)" : ss.note); }
     World_SetEnabled(g_cfg.enabled && g_cfg.worldPatch);
     World_SetCompileCel(g_cfg.celWorld);
     {   // shadow crash guard: the guard file exists from launch until shadows ran fine for a while; if it is still there next launch, shadows stay off (safe mode)

@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.9, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.10, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -48,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.9, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.10, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -935,6 +935,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     LogConfig();
     UI_SetIniPath(g_iniPath);
     pssnd::Init(g_dir);                     // 1.6.9 menu sounds: sounds/*.ogg or the built-in synth
+    { const pssnd::Stats& ss = pssnd::S(); PS_FileLog("sounds: %d from sounds/*.ogg, %d synthesized by the mod, playback %s", ss.fromFile, ss.synthesized, ss.aaudio ? "AAudio (opens on the first click)" : ss.note); }
     // 64-bit: every shader is a .glsl built into libTyFMCGFX64.so (nothing is read from files/); also removes the shaders folder 1.4.0 wrote
     GLSL_Init(g_dir);
     World_LoadSnippets();

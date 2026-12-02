@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.10 - hotfix: 1.6.9 did not load
+* **1.6.9 never started (both builds)**: the new menu-sound code called the log function under a name that does not exist in the library, so Android refused to load `libTyFMCGFX32.so` / `libTyFMCGFX64.so`. No floating menu button, no shaders and no log file were the result. The sound code no longer logs by itself (main logs the `sounds: ...` line), and the build now stops if a library has any unresolved symbol the phone cannot provide, so this cannot ship again.
+* Everything from 1.6.9 is included (Shadow drawn every frame and never paused by adaptive quality, cloud module removed, trainer menu, click sounds).
+
 ## 1.6.9 - Shadow drawn every frame, cloud module removed, trainer menu, click sounds
 * **Shadow froze on 32-bit (found in the 1.6.8 log)**: the adaptive quality reached level 3 (frames around 64 ms on the Mali-G57) and level 3 switched the sun shadow off. From then on the shadow draw count stayed at 2745 and the sun angle stayed stuck at -6 degrees ("sun below the horizon"), so no shadow showed. Shadow no longer depends on the adaptive level at all.
 * **Shadow map drawn every frame (both builds)**: the "update every N frames" option and the motion check are gone. The map is redrawn every frame, so CJ never gets a delayed copy of his own shadow (the flicker). `[Shadow] UpdateEvery` is ignored.
