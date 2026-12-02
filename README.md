@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.10 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.11 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -14,6 +14,16 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.11 - no more bent cables in the sky, Shadow always on (moon at night), 64-bit menu fix
+* **Bent bright arcs in the sky (your screenshot)**: they were the overhead power / phone cables. The wind "flex" shader moved and lit them, so they bent into bright curves. This was the wind code, not leftover cloud code. Cables (`wire`, `rope`, `cable`, `telpole`, `telwire`, `telewire` models) are now drawn exactly as the game draws them. Flags, banners and wash lines still sway.
+* **Last cloud code removed**: the 64-bit deferred sky shader still had the old volumetric cloud ray-march. It is gone, together with its uniforms. Nothing cloud-related is left in either build.
+* **Shadow was off all night (found in your 1.6.10 log)**: from 03:57 to 06:15 the log showed "sun below the horizon - shadows off" with `ready=0`. The Real Shadow Sun log shows how it handles this: it clamps the sun between 12 and 78 degrees and uses the moon at night ("BULAN", elevation 29.8). TyFMCGFX now does the same in its own code. The sun is clamped to `MinElevation` - `MaxElevation`, the moon (the opposite of the sun) lights the night shadow at `NightStrength`, and the game's own shadows (SunShadows) follow the same sun / moon.
+* **Shadow is strictly on**: when the game gives no sun vector, a fixed sun is used instead of switching off. GL errors are logged and no longer disable Shadow. If a 2048 map is not supported, it falls back to 1024 / 512 instead of turning off. At the sun / moon swap the strength dips but never reaches zero.
+* **Sharper shadow**: 2048 is the new default resolution (all presets). The 32-bit map covers 60 m like RSS's first cascade. Old ini files are migrated once.
+* **CJ / modpack flicker guard**: skinned models (bone uniforms or bone-weight attributes) never cast into the map, so CJ, peds and custom skinned modpack models keep their own shadow. Draws with an identity or broken object matrix (HUD, effects, some custom models) are rejected as well, the same "ident" skip RSS does.
+* **64-bit: no floating button / menu / effects**: the button, the menu and the effects only show while the mod sees gameplay (RenderScene calls). If those hooks never fired, everything stayed hidden. CPostEffects::MobileRender now counts as gameplay too. If neither fires within 600 frames, detection switches off and the button, menu and effects always show (the pause menu still hides them). The log now writes a `gameplay: yes / no (...)` line on each change.
+* **Menu**: Shadow has new rows: "Shadows at night (from the moon)", "Night shadow strength", "Lowest / Highest sun angle". The config log line shows the new keys.
 
 ## 1.6.10 - hotfix: 1.6.9 did not load
 * **1.6.9 never started (both builds)**: the new menu-sound code called the log function under a name that does not exist in the library, so Android refused to load `libTyFMCGFX32.so` / `libTyFMCGFX64.so`. No floating menu button, no shaders and no log file were the result. The sound code no longer logs by itself (main logs the `sounds: ...` line), and the build now stops if a library has any unresolved symbol the phone cannot provide, so this cannot ship again.

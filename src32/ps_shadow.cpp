@@ -1,4 +1,6 @@
+#include <cmath>
 #include "ps_shadow.h"
+#include "ps_lightdir.h"
 #include "ps_replay_guard.h"
 #include "ps_log.h"
 #include <GLES2/gl2ext.h>
@@ -164,7 +166,9 @@ bool EnsureTarget(int res)
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, G.depthRb);
     GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     G.res = res;
-    if (st != GL_FRAMEBUFFER_COMPLETE) { PS_Log("shadow FBO incomplete 0x%x", st); G.failed = true; Note("shadow render target unsupported"); return false; }
+    if (st != GL_FRAMEBUFFER_COMPLETE) { PS_Log("shadow FBO %d incomplete 0x%x", res, st);
+        if (res > 512) { G.res = 0; return EnsureTarget(res / 2); }   // 1.6.11: smaller map instead of switching Shadow off
+        G.failed = true; Note("shadow render target unsupported"); return false; }
     return true;
 }
 
@@ -175,6 +179,10 @@ PInfo& GetProg(GLuint prog)
     PInfo pi;
     pi.obj = glGetUniformLocation(prog, "ObjMatrix");
     pi.bones = glGetUniformLocation(prog, "Bones");
+    // 1.6.11: skinned meshes (CJ, peds) are never casters - also when a modded / ported shader names its bone data differently.
+    //   A skinned mesh replayed without its bones is CJ in his bind pose at the wrong place = the "own shadow flickering".
+    if (pi.bones < 0) { const char* kb[] = { "BoneMatrices", "BoneToLocal", "Bone" }; for (const char* n : kb) if ((pi.bones = glGetUniformLocation(prog, n)) >= 0) break; }
+    if (pi.bones < 0 && (glGetAttribLocation(prog, "BoneWeight") >= 0 || glGetAttribLocation(prog, "BoneIndices") >= 0 || glGetAttribLocation(prog, "BoneWeights") >= 0)) pi.bones = 0x7fff;
     pi.env = glGetUniformLocation(prog, "EnvMapCoefficient");     // 1.6.9: vehicle paint shader
     pi.cam = glGetUniformLocation(prog, "CameraPosition");
     pi.dir = glGetUniformLocation(prog, "DirLightDirection");
@@ -348,13 +356,13 @@ void Replay()
         else if (lightOk)                             { memcpy(L, G.dir, sizeof(L)); srcUsed = 2; }
         // 1.6.2: a single frame without a sun vector used to switch the shadows off for that frame (= flicker): keep the last one for a while
         else if (G.haveSun && G.sunMiss < 90) { memcpy(L, G.sun, sizeof(L)); srcUsed = G.stats.sunSource; ++G.sunMiss; held = true; }
-        else { G.fade = 0.f; G.stats.fade = 0.f; Note("no sun direction available (night / interior / symbols missing)"); return; }
+        else { L[0] = 0.45f; L[1] = -0.35f; L[2] = 0.82f; srcUsed = 0; held = true; Note("1.6.11: no sun vector from the game - fixed fallback sun, shadow stays on"); }
 
     }
     if (!held) G.sunMiss = 0;
     G.stats.sunSource = srcUsed;
     float len = sqrtf(Dot3(L, L));
-    if (len < 0.5f) { G.fade = 0.f; G.stats.fade = 0.f; Note("no directional light (night / interior)"); return; }
+    if (len < 0.5f || !std::isfinite(len)) { L[0] = 0.45f; L[1] = -0.35f; L[2] = 0.82f; len = 1.f; }   // 1.6.11: never switch Shadow off
     Norm3(L);
     if (!G.haveSun) { memcpy(G.sun, L, sizeof(L)); G.haveSun = true; }
     else
@@ -366,13 +374,17 @@ void Replay()
     // 1.6.2 flicker fix: the smoothed sun moves a tiny bit EVERY frame (game clock), which rotated the light matrix every frame -
     //   the texel snapping only works for a fixed rotation, so shadow edges crawled / flickered. The matrix now uses a direction that
     //   only steps when the sun has moved by more than 0.4 degrees (a few seconds of game time).
-    if (!G.haveSunUsed || Dot3(G.sun, G.sunUsed) < 0.999976f) { memcpy(G.sunUsed, G.sun, sizeof(G.sun)); G.haveSunUsed = true; }
-    const float elev = G.sun[2];
-    G.stats.sunElevation = elev;
+    G.stats.sunElevation = G.sun[2];                          // the real sun (log)
     memcpy(G.stats.sunDir, G.sun, sizeof(G.sun));
-    G.fade = Smooth(G.s.shadowMinSun, G.s.shadowMinSun + 0.10f, elev);
+    // 1.6.11: cast from the sun clamped to MinElevation..MaxElevation, from the moon at night - never "off" (Real Shadow Sun behaviour)
+    pslight::Params lp; lp.minElevDeg = G.s.shadowMinElev; lp.maxElevDeg = G.s.shadowMaxElev; lp.moonMaxElevDeg = G.s.shadowMoonMaxElev;
+    lp.night = G.s.shadowNight; lp.nightStrength = G.s.shadowNightStrength;
+    const pslight::Result lr = pslight::FromSun(G.sun, lp);
+    if (!G.haveSunUsed || Dot3(lr.dir, G.sunUsed) < 0.999976f) { memcpy(G.sunUsed, lr.dir, sizeof(lr.dir)); G.haveSunUsed = true; }
+    const float elev = sinf(lr.elevDeg * 0.0174533f);         // bias uses the height the shadow is really cast from
+    G.fade = lr.strength;
     G.stats.fade = G.fade;
-    if (G.fade <= 0.001f) { Note("sun below the horizon - shadows off"); return; }
+    if (G.fade <= 0.001f) { Note(lr.moon ? "night - ShadowsAtNight is off" : "sun on the horizon (sun / moon swap)"); return; }
 
     if (!EnsureProgram()) return;
     static const int kRes[3] = { 512, 1024, 2048 };
@@ -462,7 +474,7 @@ void Replay()
     G.stats.cacheKept = fromCache; G.stats.cacheSize = (int)G.cache.size();
     glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
     while (glGetError() != GL_NO_ERROR) ++errs;
-    if (errs > 8) { if (++G.glErrors > 3) { G.failed = true; Note("GL errors while rendering the shadow map - shadows disabled"); } }
+    if (errs > 8) { if ((++G.glErrors % 300) == 1) PS_Log("shadow: %d GL errors this frame (kept on)", errs); }   // 1.6.11: never disables Shadow
 
     // ---- publish for the receivers ----
     memcpy(G.lvp, vp, sizeof(vp));
@@ -478,7 +490,7 @@ void Replay()
     ++G.frameId;
     G.stats.replayed = drawn; G.stats.rejected += rej; G.stats.resolution = res; G.stats.ready = true;
     G.stats.cpuMs = (float)(NowMs() - t0);
-    Note("ok");
+    Note(lr.moon ? "ok (moon)" : "ok (sun)");
     if (G.logTick == 1 || G.logTick == 600 || G.logTick == 3600)
         PS_FileLog("shadows: drawing - captured=%d replayed=%d cache=%d othertargets=%d rej(blend=%d nodepth=%d noibo=%d vfmt=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s fade=%.2f %.1fms",
                    G.stats.captured, drawn, G.stats.cacheSize, G.stats.otherTargets, G.stats.rejBlend, G.stats.rejNoDepthWrite, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejNoShaderInfo, G.stats.rejMode,
@@ -615,6 +627,11 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     d.maxIdx = psrg::MaxIndex(d.ibo, d.off, count);                                     // 1.6.1: -1 unknown, -2 does not fit the index buffer
     d.pos = it->second.pos; d.uv = it->second.uv;
     glGetUniformfv((GLuint)prog, pi.obj, d.obj);
+    {   // 1.6.11 (Real Shadow Sun counts these as "ident"): an identity object matrix is a skinned / screen-space draw, never a world caster
+        const float* o = d.obj; bool ident = fabsf(o[12]) < 0.01f && fabsf(o[13]) < 0.01f && fabsf(o[14]) < 0.01f;
+        for (int i = 0; ident && i < 12; ++i) if (fabsf(o[i] - ((i % 5) == 0 ? 1.f : 0.f)) > 1e-4f) ident = false;
+        if (ident || !isfinite(o[12]) || !isfinite(o[13]) || !isfinite(o[14])) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    }
     if (alphaRef > 0.f)
     {   // diffuse texture (unit 0) for alpha-tested foliage / fences; the active unit is restored so the game's own tracker stays valid
         if (d.uv.size <= 0 || !d.uv.vbo) { if (blend) { ++G.stats.rejected; ++G.stats.rejVertexFormat; return; } alphaRef = 0.f; }

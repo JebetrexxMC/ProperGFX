@@ -179,7 +179,7 @@ bool Deferred_Wanted(const PSSettings& s)
 {
     if (!s.enabled) return false;
     const bool lit = s.deferredOn && (s.aoOn || s.ambientOn || s.skylightOn || s.contactOn || s.volFogOn || s.headlightsOn || s.ssrOn || s.rainSurfOn ||
-                                      s.rainFallOn || s.causticsOn || s.pbrSkyOn || s.cloudsOn || s.auroraOn ||
+                                      s.rainFallOn || s.causticsOn || s.pbrSkyOn || s.auroraOn ||
                                       s.dynLightsOn || s.beamsOn || s.moonLightOn || s.moonRaysOn || s.moonGlitterOn || s.nightLookOn ||
                                       s.starsOn || s.cityGlowOn || s.lightningOn);
     const bool dof = s.postFx && s.tiltShift && s.dofMode == 2;
@@ -216,7 +216,7 @@ void Deferred_AfterScene(const PSSettings& s, int level)
     D.st.lights = nL; D.st.beams = nB;
     const bool wantAO   = s.deferredOn && s.aoOn && s.aoIntensity > 0.01f && level < 3;
     const bool wantVol  = s.deferredOn && ((s.volFogOn && s.volFogDensity.v > 0.001f) || (s.headlightsOn && D.f.headlights) || nB > 0 || moonRays) && level < 3;
-    const bool wantSky  = s.deferredOn && ((s.pbrSkyOn && s.pbrSkyBlend > 0.01f) || s.cloudsOn || (s.auroraOn && D.f.night > 0.05f));
+    const bool wantSky  = s.deferredOn && ((s.pbrSkyOn && s.pbrSkyBlend > 0.01f) || (s.auroraOn && D.f.night > 0.05f));
     const bool wantComp = s.deferredOn && (wantAO || wantVol || wantSky || s.ambientOn || s.skylightOn || s.contactOn || s.ssrOn || wet > 0.01f ||
                                            (s.rainFallOn && D.f.rain > 0.01f) || s.causticsOn || nightFx);
 
@@ -299,8 +299,8 @@ void Deferred_AfterScene(const PSSettings& s, int level)
             S4(p, "uW", wet, s.puddles, s.ripples, s.causticsOn ? s.causticsStrength : 0.f);
             {   const bool m = s.mudOn && s.rainSurfOn;
                 S4(p, "uMud", m ? s.mudAmount : 0.f, m ? s.puddleVariety : 0.f, m ? s.splashes : 0.f, m ? s.drips : 0.f); }
-            S4(p, "uS", s.pbrSkyOn ? s.pbrSkyBlend : 0.f, s.cloudCoverage, s.cloudsOn ? s.cloudDensity : 0.f, s.auroraOn ? s.auroraStrength : 0.f);
-            S4(p, "uS2", s.cloudSpeed, D.f.night, s.rainFallOn ? s.rainFall : 0.f, D.f.underwater);
+            S4(p, "uS", s.pbrSkyOn ? s.pbrSkyBlend : 0.f, 0.f, 0.f, s.auroraOn ? s.auroraStrength : 0.f);
+            S4(p, "uS2", 0.f, D.f.night, s.rainFallOn ? s.rainFall : 0.f, D.f.underwater);
             S4(p, "uOn", volOk ? 1.f : 0.f, level >= 1 ? 10.f : 18.f, aoOk ? 1.f : 0.f, fminf(fmaxf(D.f.rain, 0.f), 1.f));
             {   // 1.6.0 night lighting
                 float lp[128], lc[128];

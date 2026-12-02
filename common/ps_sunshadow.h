@@ -73,13 +73,14 @@ inline void BlendVec(const float* a, const float* b, float t, float* ox, float* 
     *ox = cosf(ang) * len; *oy = sinf(ang) * len;
 }
 
-inline void Apply(const float* vecToSun, const int* pIdx, float length, float width, bool lowSunLong, float lowMax = 2.f, float lowWidth = 0.85f)
+// 1.6.11: lightDir (optional) = the clamped sun / moon direction from ps_lightdir.h - then the game's shadows also turn to the moon at night
+inline void Apply(const float* vecToSun, const int* pIdx, float length, float width, bool lowSunLong, float lowMax = 2.f, float lowWidth = 0.85f, const float* lightDir = nullptr)
 {
     State& s = S();
     if (!s.ok || !vecToSun || !pIdx) { ++s.skipped; return; }
     const int idx = *pIdx;
     if (idx < 0 || idx >= 16) { ++s.skipped; return; }
-    const float* sun = vecToSun + idx * 3;
+    const float* sun = lightDir ? lightDir : vecToSun + idx * 3;
     if (!isfinite(sun[0]) || !isfinite(sun[1]) || !isfinite(sun[2])) { ++s.skipped; return; }
     float hx = sun[0], hy = sun[1]; const float hl = sqrtf(hx * hx + hy * hy);
     if (hl < 1e-4f) { ++s.skipped; return; }                                        // sun straight overhead: no direction to follow

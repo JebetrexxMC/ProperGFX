@@ -79,3 +79,16 @@ The `[Clouds]` and `[VolumetricClouds]` sections were removed together with the 
 | Shadow | CastVehicles | 0 | 0 = cars are left to Rockstar's own car shadow (turned to the sun by SunShadows); 1 = cars also cast into the sun shadow map |
 | Menu | ClickSounds | 1 | Menu click / open / close sounds (`sounds/*.ogg`, or the built-in PS2-style synth when a file is missing) |
 | Menu | SoundVolume | 0.8 | Volume of the menu sounds (0 - 1) |
+
+## Changed in 1.6.11
+
+The light direction now works like Real Shadow Sun: the sun is clamped between `MinElevation` and `MaxElevation`, and at night the shadow comes from the moon, so Shadow is never switched off by the clock. An ini from 1.6.10 or older is migrated once: `Resolution` becomes 2 (2048) and the new keys get their defaults. `MinSunElevation` is no longer used. `[Wind] FlagsAndCables` now only moves flags, banners and wash lines: power and phone cables are drawn exactly as the game draws them.
+
+| Section | Key | Default | Meaning |
+|---|---|---|---|
+| Shadow | Resolution | 2 | 0 = 512, 1 = 1024, 2 = 2048 (new default) |
+| Shadow | MinElevation | 12 | Lowest sun angle in degrees used for the shadow (no endless shadows at sunrise / sunset) |
+| Shadow | MaxElevation | 78 | Highest sun angle in degrees (no tiny shadows at noon) |
+| Shadow | MoonMaxElevation | 60 | Highest moon angle in degrees at night |
+| Shadow | ShadowsAtNight | 1 | 1 = moon shadows at night, 0 = no Shadow at night |
+| Shadow | NightStrength | 0.6 | Darkness of the moon shadow (0 - 1) |

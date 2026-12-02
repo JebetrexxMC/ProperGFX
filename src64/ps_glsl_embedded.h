@@ -289,7 +289,7 @@ float Luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 //   [AmbientOcclusion] AO + SSGI bounce   [Skylight] sky occlusion of the sky ambient   [AmbientLighting] tricoloured ambient
 //   [ContactShadows] short screen-space rays toward the sun     [SSR] screen-space reflections (wet roads, puddles, flat shiny floors)
 //   [WorldRain] puddles + animated rain ripples while CWeather::WetRoads > 0     [WaterCaustics] on the sea floor and under water
-//   sky pixels: [PBRSky] Rayleigh / Mie sky blend, [VolumetricClouds], [Aurora]     then [VolumetricFog] and [RainFall] streaks
+//   sky pixels: [PBRSky] Rayleigh / Mie sky blend, [Aurora]     then [VolumetricFog] and [RainFall] streaks
 //   1.6.0 (ZyZGfx 2.0 features): [DynamicLights] lamps / neon / car lights shade the world (+ screen-space shadows, fog glow),
 //   [LensGlare], [WetLightStreaks], [Moon] light / glitter, [NightLook], [NightSky] city glow / stars / Milky Way / shooting stars,
 //   AO multi-bounce, lightning flashes
@@ -303,8 +303,8 @@ uniform highp vec4 uAmbG;           // ground ambient colour, w AO on (intensity
 uniform highp vec4 uSunC;           // sun colour, w contact-shadow strength
 uniform highp vec4 uA;              // x GI strength, y contact length (m), z SSR strength, w SSR on dry flat surfaces
 uniform highp vec4 uW;              // x wetness (roads), y puddles, z ripples, w caustics strength
-uniform highp vec4 uS;              // x PBR sky blend, y cloud coverage, z cloud density, w aurora strength
-uniform highp vec4 uS2;             // x cloud speed, y night 0..1, z rain fall streaks, w underwater 0..1
+uniform highp vec4 uS;              // x PBR sky blend, y/z unused (1.6.11: clouds removed), w aurora strength
+uniform highp vec4 uS2;             // x unused, y night 0..1, z rain fall streaks, w underwater 0..1
 uniform highp vec4 uOn;             // x volumetric fog on, y SSR steps, z AO buffer valid, w rain amount (CWeather::Rain)
 uniform highp vec4 uLP[32];         // dynamic lights: xyz position (world - camera), w radius (m)
 uniform highp vec4 uLC[32];         // rgb colour * intensity, w kind (0 lamp, 1 car, 2 point)
@@ -333,40 +333,6 @@ vec3 PbrSky(vec3 v){
   Lin *= mix(vec3(1.0), pow(sunE * (betaR * pR + betaM * pM) / (betaR + betaM) * ext, vec3(0.5)), clamp(pow(1.0 - s.z, 5.0), 0.0, 1.0));
   vec3 night = vec3(0.012, 0.018, 0.04) * (0.6 + vz);
   return max(Lin * 0.06, vec3(0.0)) + night;
-}
-
-// volumetric cloud slab 650..1050 m, 6 steps + 2 light steps toward the sun (beer-powder lighting)
-float CloudD(vec3 p){
-  vec2 q = p.xy * 0.0011 + vec2(uCam.w * 0.004 * uS2.x, uCam.w * 0.0015 * uS2.x);
-  float base = Fbm(q) * 0.75 + Fbm(q * 3.1 + 7.0) * 0.25;
-  float hfrac = clamp((p.z - 650.0) / 400.0, 0.0, 1.0);
-  float shape = smoothstep(0.0, 0.2, hfrac) * smoothstep(1.0, 0.55, hfrac);
-  return clamp((base - (1.0 - uS.y)) * 2.2, 0.0, 1.0) * shape * uS.z;
-}
-vec4 Clouds(vec3 v){
-  if (v.z < 0.02) return vec4(0.0, 0.0, 0.0, 1.0);
-  float camZ = uCam.z;
-  float t0 = (650.0 - camZ) / v.z, t1 = (1050.0 - camZ) / v.z;
-  if (t1 <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
-  t0 = max(t0, 0.0);
-  float dt = (t1 - t0) / 6.0, t = t0 + dt * IGN(gl_FragCoord.xy);
-  vec3 col = vec3(0.0); float T = 1.0;
-  vec3 sunL = uSunC.rgb * 1.4 + Ambient(vec3(0.0, 0.0, 1.0)) * 0.6;
-  for (int i = 0; i < 6; ++i) {
-    vec3 p = uCam.xyz + v * t;
-    float dn = CloudD(p);
-    if (dn > 0.01) {
-      float ls = CloudD(p + uSunD.xyz * 60.0) + CloudD(p + uSunD.xyz * 150.0);
-      float beer = exp(-ls * 1.6), powder = 1.0 - exp(-dn * 4.0);
-      vec3 c = mix(Ambient(vec3(0.0, 0.0, 1.0)) * 0.8, sunL, beer * mix(1.0, powder, 0.5));
-      float a = 1.0 - exp(-dn * dt * 0.012);
-      col += T * a * c; T *= 1.0 - a;
-      if (T < 0.03) break;
-    }
-    t += dt;
-  }
-  float fade = smoothstep(0.02, 0.12, v.z);                                 // thin out toward the horizon
-  return vec4(col * fade, mix(1.0, T, fade));
 }
 
 vec3 Aurora(vec3 v){
@@ -648,7 +614,6 @@ void main(){
   } else {
     // --- sky
     if (uS.x > 0.0) { vec3 ps = PbrSky(V); col = mix(col, ps, uS.x * smoothstep(-0.02, 0.06, V.z)); }
-    if (uS.z > 0.0 && uS.y > 0.0) { vec4 cl = Clouds(V); col = col * cl.a + cl.rgb; }
     if (uS.w > 0.0 && uS2.y > 0.05) col += Aurora(V) * uS.w * uS2.y;
     float dark = 1.0 - smoothstep(0.06, 0.35, Luma(sc.rgb));                    // only on a dark sky (never over the moon / bright clouds)
     if (uSky2.x + uSky2.y + uSky2.z + uSky2.w > 0.0) col += NightSky(V, dark);

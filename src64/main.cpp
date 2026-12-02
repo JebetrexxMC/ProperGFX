@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.10, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.11, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -25,6 +25,7 @@
 #include "ps_lut.h"
 #include "ps_wind.h"
 #include "ps_sound.h"
+#include "ps_lightdir.h"
 #include "ps_runlog.h"
 #include "ps_glsl.h"
 #include "ps_deferred.h"
@@ -48,7 +49,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.10, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.11, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -184,8 +185,8 @@ static void LogConfig()
     PS_FileLog("config: Shadow Enabled=%d Strength=%.2f Resolution=%d Distance=%.0f Cascades=%d CrashGuard=%d | SunShadows=%d",
                (int)c.shadows, c.shadowStrength, c.shadowRes, c.shadowDist, c.shadowCascades, (int)c.shadowGuard, (int)c.sunShadowsOn);
     PS_FileLog("config: DepthOfField Enabled=%d Mode=%d Strength=%.2f Aperture=%.2f Radius=%.2f FocusDistance=%.1f", (int)c.tiltShift, c.dofMode, c.tiltStrength, c.dofAperture, c.dofRadius, c.dofFocusDist);
-    PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d FlagsAndCables=%d | VolumetricClouds=%d",
-               (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex, (int)c.cloudsOn);
+    PS_FileLog("config: Wind Enabled=%d Intensity=%.2f Speed=%.2f RainBoost=%.2f Trees=%d Plants=%d Flags=%d",
+               (int)c.windOn, c.windIntensity, c.windSpeed, c.windRainBoost, (int)c.windTrees, (int)c.windPlants, (int)c.windFlex);
 }
 static void LogHooks(void* hGame)
 {
@@ -245,7 +246,18 @@ static void OnFrame()
         const unsigned sc = g_sceneCalls.load(std::memory_order_relaxed);
         if (sc != g_sceneSeen) { g_sceneSeen = sc; g_noSceneFrames = 0; } else if (g_noSceneFrames < 1000) ++g_noSceneFrames;
         const bool paused = (g_pUserPause && *g_pUserPause) || (g_pCodePause && *g_pCodePause && !g_menuPaused);
-        g_inGame = (!g_sceneHooked || g_noSceneFrames < 8) && !paused;
+        static int s_frames = 0; static bool s_detectOff = false;
+        if (s_frames < 100000) ++s_frames;
+        if (!s_detectOff && g_sceneHooked && sc == 0 && s_frames > 600)
+        {   // 1.6.11: the hooks never fired in 600 frames - gameplay detection does not work on this game build. Before this the
+            //   floating button, the menu and every effect stayed hidden forever (64-bit "no menu, nothing rendered").
+            s_detectOff = true; PS_FileLog("gameplay detection: RenderScene / MobileRender never called - button, menu and effects always on (pause menu still hides them)");
+        }
+        g_inGame = (!g_sceneHooked || s_detectOff || g_noSceneFrames < 30) && !paused;   // 1.6.11: 8 -> 30 frames (loading hitches hid the button)
+        {   static int s_last = -1, s_n = 0;
+            if ((int)g_inGame != s_last && s_n < 40) { s_last = (int)g_inGame; ++s_n;
+                PS_FileLog("gameplay: %s (scene calls %u, user pause %d, code pause %d, menu pause %d)", g_inGame ? "yes - button / menu / effects on" : "no - hidden",
+                           sc, g_pUserPause ? (int)*g_pUserPause : -1, g_pCodePause ? (int)*g_pCodePause : -1, (int)g_menuPaused); } }
     }
 
     // time of day -> live Day/Night values
@@ -561,6 +573,7 @@ DECL_HOOKv(MatFXAllInOneRenderCB, void* re, void* obj, unsigned char type, unsig
 
 DECL_HOOKv(CPostEffects_MobileRender)
 {
+    g_sceneCalls.fetch_add(1, std::memory_order_relaxed);   // 1.6.11: also gameplay detection (RenderScene may never be called on some builds)
     Scene_PostEvent(PS_EV_POST);
     CPostEffects_MobileRender();
 }
@@ -569,7 +582,13 @@ DECL_HOOKv(CPostEffects_MobileRender)
 DECL_HOOKv(CTimeCycle_Update)
 {
     CTimeCycle_Update();
-    if (g_cfg.enabled && g_cfg.sunShadowsOn) pssun::Apply(g_pVectorToSun, g_pSunIndex, g_cfg.sunShadowLength, g_cfg.sunShadowWidth, g_cfg.sunShadowLowLong, g_cfg.sunShadowLowMax, g_cfg.sunShadowLowWidth);
+    if (g_cfg.enabled && g_cfg.sunShadowsOn && g_pVectorToSun && g_pSunIndex && *g_pSunIndex >= 0 && *g_pSunIndex < 16)
+    {   // 1.6.11: the game's shadows follow the same light as Shadow - sun clamped to MinElevation..MaxElevation, the moon at night
+        pslight::Params lp; lp.minElevDeg = g_cfg.shadowMinElev; lp.maxElevDeg = g_cfg.shadowMaxElev; lp.moonMaxElevDeg = g_cfg.shadowMoonMaxElev; lp.night = g_cfg.shadowNight;
+        const pslight::Result lr = pslight::FromSun(g_pVectorToSun + *g_pSunIndex * 3, lp);
+        if (lr.strength > 0.f) pssun::Apply(g_pVectorToSun, g_pSunIndex, g_cfg.sunShadowLength, g_cfg.sunShadowWidth, g_cfg.sunShadowLowLong, g_cfg.sunShadowLowMax, g_cfg.sunShadowLowWidth, lr.dir);
+        else ++pssun::S().skipped;
+    }
 }
 
 DECL_HOOKv(RenderScene, bool b)

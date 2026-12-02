@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.10"
+#define PS_VERSION     "1.6.11"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -122,11 +122,13 @@ struct PSSettings
     // ---- [Shadow] (was [DynamicShadows]) real sun shadow map (buildings, trees, vehicles cast onto the world) ----
     bool  shadows      = true;
     float shadowStrength = 0.55f;
-    int   shadowRes    = 1;          // 0 = 512, 1 = 1024, 2 = 2048
-    float shadowDist   = 80.f;       // metres around the camera covered by the map
+    int   shadowRes    = 2;          // 0 = 512, 1 = 1024, 2 = 2048 (1.6.11 default 2048, like Real Shadow Sun)
+    float shadowDist   = 60.f;       // metres around the camera covered by the map (1.6.11: 60 like RSS Radius, sharper)
     int   shadowEvery  = 3;          // re-render the map every N frames (world is static, sun moves slowly)
     float shadowSoft   = 1.0f;       // PCF radius multiplier
     float shadowBias   = 1.0f;       // bias multiplier
+    float shadowMinElev = 12.f, shadowMaxElev = 78.f, shadowMoonMaxElev = 60.f;   // 1.6.11 [Shadow] like Real Shadow Sun: never flat / never straight down
+    bool  shadowNight = true; float shadowNightStrength = 0.6f;                 // 1.6.11 [Shadow] ShadowsAtNight: the moon casts at night (never 'off')
     float shadowMinSun = 0.05f;      // sun elevation (sin) below which shadows fade out (dusk/night)
     float sunSmoothing = 0.06f;      // low-pass on the sun direction (clock-mod steps)
     bool  shadowDebug  = false;      // overlay the shadow map in a corner

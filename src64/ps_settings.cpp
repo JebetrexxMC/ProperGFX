@@ -75,7 +75,7 @@ static const Field kFields[] = {
     B("ImprovedZFighting", "Enabled", zfix) F("ImprovedZFighting", "NearClip", nearClip)
     B("Shadow", "Enabled", shadows) F("Shadow", "Strength", shadowStrength) I("Shadow", "Resolution", shadowRes)
     F("Shadow", "Distance", shadowDist) I("Shadow", "UpdateEvery", shadowEvery) F("Shadow", "Softness", shadowSoft)
-    F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "SunSmoothing", sunSmoothing)
+    F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "MinElevation", shadowMinElev) F("Shadow", "MaxElevation", shadowMaxElev) F("Shadow", "MoonMaxElevation", shadowMoonMaxElev) B("Shadow", "ShadowsAtNight", shadowNight) F("Shadow", "NightStrength", shadowNightStrength) F("Shadow", "SunSmoothing", sunSmoothing)
     B("Shadow", "ShowDebug", shadowDebug)
     E("Shadow", "Method", shadowMethod, PS_ShadowMethodNames, 2) B("Shadow", "HalfResMask", shadowMaskHalf)
     E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles)
@@ -176,7 +176,7 @@ static void Sanitize(PSSettings& s)
     s.shadowDist = clampf(s.shadowDist, 25.f, 160.f); s.shadowEvery = s.shadowEvery < 1 ? 1 : (s.shadowEvery > 10 ? 10 : s.shadowEvery);
     s.shadowSoft = clampf(s.shadowSoft, 0.3f, 3.f); s.shadowBias = clampf(s.shadowBias, 0.3f, 3.f);
     s.sunSource = (s.sunSource < 0 || s.sunSource > 2) ? 0 : s.sunSource;
-    s.shadowMinSun = clampf(s.shadowMinSun, 0.f, 0.4f); s.sunSmoothing = clampf(s.sunSmoothing, 0.005f, 1.f);
+    s.shadowMinSun = clampf(s.shadowMinSun, 0.f, 0.4f); s.shadowMinElev = clampf(s.shadowMinElev, 1.f, 45.f); s.shadowMaxElev = clampf(s.shadowMaxElev, s.shadowMinElev, 89.f); s.shadowMoonMaxElev = clampf(s.shadowMoonMaxElev, s.shadowMinElev, 89.f); s.shadowNightStrength = clampf(s.shadowNightStrength, 0.f, 1.f); s.sunSmoothing = clampf(s.sunSmoothing, 0.005f, 1.f);
     s.buttonX = clampf(s.buttonX, 0.f, 1.f); s.buttonY = clampf(s.buttonY, 0.f, 1.f);
     s.buttonScale = clampf(s.buttonScale, 0.5f, 2.5f); s.buttonOpacity = clampf(s.buttonOpacity, PS_BUTTON_MIN_OPACITY, 1.f); if (s.buttonOpacity < PS_BUTTON_HIDDEN_BELOW) s.buttonOpacity = 0.f;
     s.lutAmount = clampf(s.lutAmount, 0.f, 1.f);
@@ -216,6 +216,7 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
     char line[256], sec[64] = "";
     bool any = false;
     s.windIntensity = -1.f;             // 1.6.5: an ini without [Wind] is older (migrated below)
+    s.shadowMinElev = -100.f;           // 1.6.11: an ini without MinElevation is older (migrated below)
     s.dofFocusDist = -1.f;              // 1.6.1: an ini without FocusDistance is older: its DoF switches to the real (depth) mode
     while (fgets(line, sizeof(line), fp))
     {
@@ -248,6 +249,12 @@ bool PS_LoadSettings(PSSettings& s, const char* path)
         }
     }
     fclose(fp);
+    if (s.shadowMinElev < -50.f)
+    {   // 1.6.11 migration: 2048 map (sharper, like Real Shadow Sun), clamped sun 12..78 deg and moon shadows at night - the old ini
+        //   kept the 1.6.10 Resolution=1 and switched Shadow off every night
+        s.shadowMinElev = 12.f; s.shadowMaxElev = 78.f; s.shadowMoonMaxElev = 60.f; s.shadowNight = true; s.shadowNightStrength = 0.6f;
+        if (s.shadowRes < 2) s.shadowRes = 2;
+    }
     if (s.windIntensity < -0.5f)
     {   // 1.6.5: ini from 1.6.4 or older. Its depth of field still has the old (too blurry) defaults -> the new, normal ones.
         s.windIntensity = 1.f;
@@ -308,13 +315,13 @@ void PS_ApplyQuality(PSSettings& s, int q)
         case Q_LOW:
             s.autoExp = false; s.bloom = false; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = false;
             s.shadows = false;                      // Low = fast and smooth: no shadows, no bloom, no sun rays, no deferred lighting
-            s.fxaaStrength = 0.7f; s.shadowRes = 0; s.shadowEvery = 6; s.shadowDist = 55.f;
+            s.fxaaStrength = 0.7f; s.shadowRes = 2; s.shadowEvery = 6; s.shadowDist = 50.f;
             s.deferredOn = false; s.taaOn = false; s.fsrOn = false;
             s.dynLightsOn = false; s.beamsOn = false; s.glareOn = false; s.wetStreaksOn = false; s.moonShadows = false; s.moonRaysOn = false; s.starsOn = false; s.carRainOn = false; break;
         case Q_MEDIUM:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = false; s.cas = true; s.vignette = true;
             s.shadows = true;                       // Medium: shadows + bloom + sun rays + half-res AO / fog for mid-range phones
-            s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 1; s.shadowEvery = 4; s.shadowDist = 80.f; s.shadowMaskHalf = true;
+            s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 4; s.shadowDist = 60.f; s.shadowMaskHalf = true;
             s.shadowPcss = false; s.shadowBlurOn = true; s.shadowCascades = 2;
             s.deferredOn = true; s.deferredHalf = true; s.aoOn = true; s.aoMode = AO_SSAO; s.skylightOn = true; s.ambientOn = true;
             s.contactOn = false; s.volFogOn = true; s.volGodrays = 0.f; s.ssrOn = true; s.ssrDry = 0.f; s.rainSurfOn = true; s.rainFallOn = true;

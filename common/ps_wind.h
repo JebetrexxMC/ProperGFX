@@ -82,7 +82,11 @@ inline Kind KindFromName(const char* nm, unsigned specialType, bool lod)
     // rigid things first: cacti (sm_des_cact_bsh, sm_descactiigrpb, sjmcacti*, sm_des_pcklypr*), joshua trees, agaves, rocks, logs, dead wood
     static const char* kRigid[] = { "cact", "pckly", "prickly", "josh", "agave", "rock", "_log", "log0", "dead", "ded", "stump", "tumble", "lod", nullptr };
     for (int k = 0; kRigid[k]; ++k) if (Has(s, kRigid[k])) return K_NONE;
-    static const char* kFlex[] = { "flag", "banner", "wire", "rope", "cable", "washline", "washing", "cloth", "bunting", "beachbnt", "beachbunt", nullptr };
+    // 1.6.11: power / phone / tram cables and ropes stay exactly as the game draws them. With the flex wind shader they showed as bright
+    //   bent arcs across the night sky (user screenshot 2026-12-02 20:50). Only cloth (flags, banners, bunting, washing) flutters.
+    static const char* kCable[] = { "wire", "rope", "cable", "telpole", "telwire", "telewire", nullptr };
+    for (int k = 0; kCable[k]; ++k) if (Has(s, kCable[k])) return K_NONE;
+    static const char* kFlex[] = { "flag", "banner", "washline", "washing", "cloth", "bunting", "beachbnt", "beachbunt", nullptr };
     for (int k = 0; kFlex[k]; ++k) if (Has(s, kFlex[k])) return K_FLEX;
     if (specialType == 1 || specialType == 2) return K_TREE;     // IDE special type TREE / PALM
     // 1.6.8: SA tree models whose names do not say "tree" (Elm*, Ash*, Hazel*, Locust*, beach-side BeaLanTr*)

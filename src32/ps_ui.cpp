@@ -310,7 +310,10 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
         SliderF("Softness", &s.shadowSoft, 0.3f, 3.f);
         SliderF("Bias", &s.shadowBias, 0.3f, 3.f);
-        SliderF("Fade below sun elevation", &s.shadowMinSun, 0.f, 0.4f);
+        Check("Shadows at night (from the moon)", &s.shadowNight);
+        SliderF("Night shadow strength", &s.shadowNightStrength, 0.f, 1.f);
+        SliderF("Lowest sun angle (deg)", &s.shadowMinElev, 2.f, 40.f);
+        SliderF("Highest sun angle (deg)", &s.shadowMaxElev, 45.f, 89.f);
         SliderF("Sun smoothing", &s.sunSmoothing, 0.005f, 1.f, "%.3f");
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);

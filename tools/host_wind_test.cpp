@@ -14,7 +14,7 @@ int main(int argc, char** argv)
         {"sm_bushytree", 0, false, pswind::K_TREE}, {"veg_bush08", 0, false, pswind::K_PLANT}, {"grassplant", 0, false, pswind::K_PLANT},
         {"veg_fern_balcny_kb2", 0, false, pswind::K_PLANT}, {"sm_cactus1", 1, false, pswind::K_NONE}, {"pckly_pear", 0, false, pswind::K_NONE},
         {"joshua_tree", 1, false, pswind::K_NONE}, {"dead_tree_17", 1, false, pswind::K_NONE}, {"sm_des_stump", 0, false, pswind::K_NONE},
-        {"kmb_flag", 0, false, pswind::K_FLEX}, {"telewires_01", 0, false, pswind::K_FLEX}, {"washline03", 0, false, pswind::K_FLEX},
+        {"kmb_flag", 0, false, pswind::K_FLEX}, {"telewires_01", 0, false, pswind::K_NONE}, {"powerwire02", 0, false, pswind::K_NONE}, {"washline03", 0, false, pswind::K_FLEX},
         {"lodtree_01", 1, true, pswind::K_NONE}, {"des_rock1", 0, false, pswind::K_NONE}, {"bigbuilding01", 0, false, pswind::K_NONE},
     };
     for (auto& c : cases)
