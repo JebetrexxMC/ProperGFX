@@ -108,7 +108,9 @@ void Note(const char* t)
     snprintf(G.stats.note, sizeof(G.stats.note), "%s", t);
     // 1.6.4: every change of the shadow state goes to tyfmcgfx_log.txt too (max 40 per launch), so a log shows WHY shadows are missing
     static char s_last[96] = ""; static int s_n = 0;
-    if (s_n < 40 && strcmp(s_last, t) != 0) { snprintf(s_last, sizeof(s_last), "%s", t); ++s_n; PS_FileLog("shadows: %s", t); }
+    // 1.6.7: notes with live numbers ("... 532 calls all rejected ...") are compared by their first 30 characters, so they are not
+    // logged every frame; the periodic "shadows:" status line carries the numbers
+    if (s_n < 40 && strncmp(s_last, t, 30) != 0) { snprintf(s_last, sizeof(s_last), "%s", t); ++s_n; PS_FileLog("shadows: %s", t); }
 }
 
 bool Compile(GLuint& out, GLenum type, const char* src)
@@ -318,7 +320,14 @@ void Commit()
 void Replay()
 {
     G.stats.captured = (int)G.draws.size();
-    if (G.draws.empty()) { Note("no world draws captured (hooks not active?)"); return; }
+    if (G.draws.empty())
+    {   // 1.6.7: say WHY - no draw call reached the capture at all, or every one of them was rejected (and for which reason)
+        char n[200];
+        if (!G.stats.seen) snprintf(n, sizeof(n), "no world draws captured: no draw call reached the capture (source %s)", G.stats.captureSource == 2 ? "glDrawElements" : "rqDrawIndexed");
+        else snprintf(n, sizeof(n), "no world draws captured: %d calls all rejected (shader %d, no program %d, no depth write %d, blend %d, no IBO %d, format %d, mode %d, stale %d)",
+                      G.stats.seen, G.stats.rejNoShaderInfo, G.stats.rejNoProgram, G.stats.rejNoDepthWrite, G.stats.rejBlend, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejMode, G.stats.rejStale);
+        Note(n); return;
+    }
     if (!G.haveCam) { Note("camera uniform not found"); return; }
 
     // ---- sun direction (toward the sun), low-passed so the clock-mod steps never pop ----
@@ -539,13 +548,16 @@ void Shadow_SetSunHint(const float v[3], bool valid)
 }
 
 bool Shadow_WantCapture() { return G.capturing; }
+void Shadow_SetCaptureSource(int src) { G.stats.captureSource = src; }
 
 void Shadow_RecordDraw(int mode, int count, uintptr_t off)
 {
-    if (!G.capturing || (int)G.draws.size() >= kMaxDraws) return;
+    if (!G.capturing) return;
+    ++G.stats.seen;
+    if ((int)G.draws.size() >= kMaxDraws) return;
     if ((mode != 0 && mode != 1) || count < 3) { ++G.stats.rejected; ++G.stats.rejMode; return; }   // 0 = triangle list, 1 = strip (game's own primitive ids)
     GLint prog = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
-    if (!prog) return;
+    if (!prog) { ++G.stats.rejected; ++G.stats.rejNoProgram; return; }
     PInfo& pi = GetProg((GLuint)prog);
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
@@ -624,6 +636,7 @@ void Shadow_EndFrame()
     if (G.capturing)
     {
         G.capturing = false;
+        G.stats.lastSeen = G.stats.seen; G.stats.lastCaptured = (int)G.draws.size();
         if (G.enabled && G.shadowFrame) { Commit(); Replay(); }
         G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.list.clear(); G.temp.clear();
     }
@@ -637,7 +650,7 @@ void Shadow_EndFrame()
     }
     G.shadowFrame = sh;
     G.capturing = sh || G.depthWanted;          // 1.6.1: the real DoF needs this frame's world draws every frame
-    if (G.capturing) { G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.haveCam = G.haveDir = false; G.stats.rejected = 0; G.stats.rejBlend = G.stats.rejNoDepthWrite = G.stats.rejNoIndexBuffer = G.stats.rejVertexFormat = G.stats.rejNoShaderInfo = G.stats.rejMode = G.stats.rejDistance = G.stats.rejStale = 0; }
+    if (G.capturing) { G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.haveCam = G.haveDir = false; G.stats.rejected = 0; G.stats.seen = G.stats.rejNoProgram = 0; G.stats.rejBlend = G.stats.rejNoDepthWrite = G.stats.rejNoIndexBuffer = G.stats.rejVertexFormat = G.stats.rejNoShaderInfo = G.stats.rejMode = G.stats.rejDistance = G.stats.rejStale = 0; }
 }
 
 // ---- 1.6.1 camera depth (real depth of field on GLES2) ----

@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.6, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.7, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -48,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.6, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.7, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -954,11 +954,10 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
             if (access(old132, F_OK) == 0) { remove(old132); logger->Info("removed the old shadow_guard_v132.txt (left by the 1.4.3 start-up crash)"); }
         }
         snprintf(g_guardPath, sizeof(g_guardPath), "%s/shadow_guard_v145.txt", g_dir);
-        if (g_cfg.shadows && g_cfg.shadowGuard && access(g_guardPath, F_OK) == 0)
-        {   // 1.6.5: safe mode lasts ONE launch only (the file is deleted now; the next launch tries shadows again)
-            g_guardTripped = true; remove(g_guardPath);
-            logger->Info("shadow_guard_v145.txt found: the previous launch ended during the first shadow frames - shadows are off for THIS launch only");
-            PS_FileLog("shadows: SAFE MODE for this launch (the previous launch ended during its first shadow frames). The next launch tries again; CrashGuard = 0 in " PS_INI_NAME " disables the guard.");
+        if (access(g_guardPath, F_OK) == 0)
+        {   // 1.6.7: NO safe mode any more - a left-over guard file is only logged, shadows stay ON
+            remove(g_guardPath);
+            PS_FileLog("shadows: the previous launch ended during its first shadow frames (closed or crashed) - shadows stay ON (1.6.7: no safe mode)");
         }
         if (g_guardTripped) Shadow_SetGuardFailed(true);
         // 1.4.6: always Deferred - the game's shaders never get the 1.4.2 shadow receivers (like libZyZGFX64)

@@ -13,6 +13,9 @@ struct PSShadowStats
     int   captured = 0, replayed = 0, rejected = 0, resolution = 0;
     // why draws were not captured (per capture frame) - shown in the menu / logcat so a failing setup can be diagnosed from one screenshot
     int   rejBlend = 0, rejNoDepthWrite = 0, rejNoIndexBuffer = 0, rejVertexFormat = 0, rejNoShaderInfo = 0, rejMode = 0, rejDistance = 0, rejStale = 0;
+    int   seen = 0, rejNoProgram = 0;   // 1.6.7: draw calls that reached the capture this frame / drawn without a bound program
+    int   captureSource = 0;           // 1.6.7: 1 = render-queue command (rqDrawIndexed), 2 = glDrawElements in libGTASA's GOT (like Real Shadow Sun)
+    int   lastSeen = 0, lastCaptured = 0; // the previous full capture frame (for the log / menu)
     float sunDir[3] = {0, 0, 1};   // direction toward the sun that the map was rendered with
     int   sunSource = 0;           // 1 = game time-cycle sun vector, 2 = directional-light uniform
     int   cacheSize = 0, cacheKept = 0, otherTargets = 0;   // casters remembered from earlier frames / kept this frame although the game culled them / draws into other render targets (ignored)
@@ -29,6 +32,7 @@ void   Shadow_Configure(const PSSettings& s, int perfLevel);   // once per frame
 void   Shadow_SetTimecyc(float mul, int raw, int rawMax, bool valid);   // strength multiplier derived from CTimeCycle::m_nShadowStrength (timecyc.dat)
 void   Shadow_SetSunHint(const float v[3], bool valid);        // CTimeCycle::m_VectorToSun[current] (points TOWARD the sun); once per frame before Shadow_EndFrame
 bool   Shadow_WantCapture();                                   // true while this frame's draws are being recorded
+void   Shadow_SetCaptureSource(int src);                       // 1.6.7: 1 = rqDrawIndexed, 2 = glDrawElements (GOT hook, like Real Shadow Sun)
 void   Shadow_RecordDraw(int mode, int count, uintptr_t offset);   // call right AFTER the game issued the draw
 void   Shadow_EndFrame();
 GLuint Shadow_RenderCameraDepth(int w, int h);                // 1.6.1: this frame's world draws from the camera -> half-res depth (RG = log depth, B = geometry); 0 = none

@@ -579,7 +579,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
         Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
-        Check("Crash guard (safe mode after a failed launch)", &s.shadowGuard);
+        Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         SliderF("Shadow tint amount", &s.shadowTint, 0.f, 1.f);
         SliderF("Tint red", &s.shadowTintR, 0.f, 1.f); SliderF("Tint green", &s.shadowTintG, 0.f, 1.f); SliderF("Tint blue", &s.shadowTintB, 0.f, 1.f);
         Note("Deferred (like ZyZGFX64): casters -> 2 or 4 cascades (shadow_depth.glsl), then shadow_mask.glsl rebuilds every pixel's position from the scene depth and darkens it (shadow_apply.glsl). Game shaders are not touched.");

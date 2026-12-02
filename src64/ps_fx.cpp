@@ -333,18 +333,24 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
 
     // ---------- adaptive quality governor ----------
     {
-        float d = fi.dt < 0.0005f ? 0.0005f : (fi.dt > 0.10f ? 0.10f : fi.dt);
-        G.emaDt = G.emaDt <= 0.f ? d : G.emaDt * 0.96f + d * 0.04f;
+        // 1.6.7: loading screens, rejoining and the first shader compiles gave 70-100 ms frames for a few seconds and the governor
+        // went straight to level 3 on every launch. A hitch (> 250 ms) starts a 5 s settle window (10 s after start) in which
+        // nothing is counted, and the overload has to last ~3 s (180 frames) instead of 90 frames before a level is paused.
+        static int s_settle = 600;
+        if (fi.dt > 0.25f && s_settle < 300) s_settle = 300;
         const float budget = in.targetFps ? (1.f / 60.f) : (1.f / 30.f);
-        if (in.adaptive)
+        if (!in.adaptive) { G.level = 0; G.over = G.under = 0; }
+        else if (s_settle > 0) { --s_settle; G.over = G.under = 0; G.emaDt = 0.f; }
+        else
         {
+            float d = fi.dt < 0.0005f ? 0.0005f : (fi.dt > 0.10f ? 0.10f : fi.dt);
+            G.emaDt = G.emaDt <= 0.f ? d : G.emaDt * 0.96f + d * 0.04f;
             if (G.emaDt > budget * 1.15f) { ++G.over; G.under = 0; }
             else if (G.emaDt < budget * 0.80f) { ++G.under; G.over = 0; }
             else { G.over = G.under = 0; }
-            if (G.over > 90 && G.level < 3) { ++G.level; G.over = 0; static int s_lg = 0; if (s_lg++ < 12) PS_FileLog("adaptive quality: level %d (frame %.1f ms over the %.1f ms budget) - %s", G.level, G.emaDt * 1000.f, budget * 1000.f, G.level == 1 ? "sun rays + lens flare paused" : (G.level == 2 ? "sharpen paused, bloom uses 3 levels" : "auto exposure, FXAA, vignette paused")); G.emaDt = budget; }
-            else if (G.under > 600 && G.level > 0) { --G.level; G.under = 0; }
+            if (G.over > 180 && G.level < 3) { ++G.level; G.over = 0; static int s_lg = 0; if (s_lg++ < 12) PS_FileLog("adaptive quality: level %d (frame %.1f ms over the %.1f ms budget) - %s", G.level, G.emaDt * 1000.f, budget * 1000.f, G.level == 1 ? "sun rays + lens flare paused" : (G.level == 2 ? "sharpen paused, bloom uses 3 levels" : "auto exposure, FXAA, vignette paused")); G.emaDt = budget; }
+            else if (G.under > 600 && G.level > 0) { --G.level; G.under = 0; static int s_lu = 0; if (s_lu++ < 12) PS_FileLog("adaptive quality: level %d (frame %.1f ms, back under budget)", G.level, G.emaDt * 1000.f); }
         }
-        else G.level = 0;
     }
     PSSettings s = in;                        // local copy: the governor never touches the user's settings
     if (G.level >= 1) { s.lensFlare = false; s.sunRays = false; }

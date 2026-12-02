@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.6 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.7 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -14,6 +14,11 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.7 - no safe mode, better shadow capture
+* Shadows are never switched off by a safe mode any more (a left-over guard file is only logged).
+* 32-bit: world draws are captured from the game's `glDrawElements` import (like Real Shadow Sun), fixing "no world draws captured". The log shows the capture source, call count and every rejection reason.
+* Adaptive quality ignores loading / rejoin hitches and only pauses effects after ~3 s of real overload.
 
 ## 1.6.6 - live wind / clouds log on the phone
 * **Live log in the mod menu (both builds)**: Status > "Live log - wind, clouds, shadows" shows whether wind and clouds are active right now (green = working, yellow = waiting / off, red = not active, with the reason), live counters (wind strength, rain, sway, trees / plants / flags classified, wind shaders patched, rigid-trunk variants, clouds drawn / posted / skipped), and the last 120 lines of `tyfmcgfx_log.txt`. Filter: all lines, wind and clouds only, or just the newest status lines (wind, clouds, shadows, sun, DoF). Works even when the log file cannot be written.

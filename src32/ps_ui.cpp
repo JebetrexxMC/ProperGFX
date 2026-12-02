@@ -231,7 +231,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         {
             bool sel = s.quality == i;
             ImGui::PushStyleColor(ImGuiCol_Button, sel ? fsui::GreenHi() : fsui::SideIdle());   // Firestorm: selected = green, others = grey
-            if (ImGui::Button(PS_QualityNames[i], ImVec2(bw, 0))) { PS_ApplyQuality(s, i); if (i >= 1) s.shadowRetry = true; g_presetPressed = true; g_dirty = true; g_worldTouched = true; }   // Medium / High also clear shadow safe mode
+            if (ImGui::Button(PS_QualityNames[i], ImVec2(bw, 0))) { PS_ApplyQuality(s, i); if (i >= 1) s.shadowRetry = true; g_presetPressed = true; g_dirty = true; g_worldTouched = true; }   // (1.6.7: no safe mode any more, the retry flag is harmless)
             ImGui::PopStyleColor();
             if (i < 2) ImGui::SameLine();
         }
@@ -325,7 +325,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
         Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
-        Check("Crash guard (safe mode after a failed launch)", &s.shadowGuard);
+        Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         Note("Sun source Auto = the game's time-cycle sun vector (follows the game clock). Strength can follow the Shdw column of timecyc.dat.");
         Note("Buildings, roads, terrain and vehicles cast and receive shadows; pedestrians do not.");
         if (!Searching() && s.shadows && st.shadowReceivers == 0 && st.patchedShaders >= 10)

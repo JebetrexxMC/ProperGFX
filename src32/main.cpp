@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.6, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.7, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -44,7 +44,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.6, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.7, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -154,9 +154,9 @@ static void PeriodicLog()
     if (++frames < (n == 0 ? 600 : 300)) return;
     frames = 0; if (++n > 400 && !g_cfg.logVerbose) return;   // ~30 min of lines unless Verbose
     const PSShadowStats& sh = Shadow_Stats(); const PSBuildStats& b = World_BuildStats();
-    PS_FileLog("shadows: on=%d guard=%s ready=%d captured=%d replayed=%d rejected=%d (blend %d, no depth write %d, no IBO %d, format %d, distance %d) res=%d fade=%.2f cpu=%.2fms receivers=%d (tested %d ok %d simplified %d none %d original %d) note='%s'",
-               (int)g_cfg.shadows, g_guardTripped ? "SAFE MODE" : (g_guardActive ? "armed" : "ok"), (int)sh.ready, sh.captured, sh.replayed, sh.rejected,
-               sh.rejBlend, sh.rejNoDepthWrite, sh.rejNoIndexBuffer, sh.rejVertexFormat, sh.rejDistance, sh.resolution, sh.fade, sh.cpuMs,
+    PS_FileLog("shadows: on=%d guard=%s ready=%d calls=%d captured=%d (source %s) replayed=%d rejected=%d (shader %d, no program %d, blend %d, no depth write %d, no IBO %d, format %d, stale %d, distance %d) res=%d fade=%.2f cpu=%.2fms receivers=%d (tested %d ok %d simplified %d none %d original %d) note='%s'",
+               (int)g_cfg.shadows, g_guardActive ? "armed" : "ok", (int)sh.ready, sh.lastSeen, sh.lastCaptured, sh.captureSource == 2 ? "glDrawElements" : "rqDrawIndexed", sh.replayed, sh.rejected,
+               sh.rejNoShaderInfo, sh.rejNoProgram, sh.rejBlend, sh.rejNoDepthWrite, sh.rejNoIndexBuffer, sh.rejVertexFormat, sh.rejStale, sh.rejDistance, sh.resolution, sh.fade, sh.cpuMs,
                World_ShadowReceiverCount(), b.tested, b.passed, b.simplified, b.noShadow, b.original, sh.note);
     const float el = sh.sunElevation, az = atan2f(sh.sunDir[1], sh.sunDir[0]) * 57.29578f;
     PS_FileLog("sun: %02d:%02d dir=(%.3f %.3f %.3f) elevation=%.1f deg azimuth=%.1f deg source=%s timecyc Shdw=%d/%d x%.2f | SunShadows applied=%d skipped=%d",
@@ -355,9 +355,10 @@ DECL_HOOKi(RQShader_BuildSource, unsigned flags, const char** pxl, const char** 
 
 // Shadow capture: the stream layout {int mode, int count, uintptr_t offset} was read from the disassembly of rqDrawIndexed (2.00 and 2.10).
 // Recording happens AFTER the original ran, so the GL state (program, buffers, attribute pointers, uniforms) is exactly what the draw used.
+static bool g_glCapture = false;   // 1.6.7: glDrawElements is hooked in libGTASA's GOT -> that is the capture source
 DECL_HOOKi(RQ_Command_rqDrawIndexed, char** ptr)
 {
-    if (!Shadow_WantCapture()) return RQ_Command_rqDrawIndexed(ptr);
+    if (g_glCapture || !Shadow_WantCapture()) return RQ_Command_rqDrawIndexed(ptr);
     const char* p = *ptr;
     const int mode = *(const int*)p, count = *(const int*)(p + 4);
     const uintptr_t off = *(const uintptr_t*)(p + 8);
@@ -556,6 +557,23 @@ template <typename F> static bool HookGot(const char* sym, F hook, F* orig)
     if (!slot || !*slot) return false;
     return aml->HookPLT((void*)slot, (void*)hook, (void**)orig) && *orig;
 }
+// 1.6.7: capture straight from the game's glDrawElements import (libGTASA GOT slot), the way Real Shadow Sun does on the same phones.
+// A Mali-G57 log showed "no world draws captured" with the rqDrawIndexed hook: the world can reach GL without passing that command.
+// Calls made by TyFMCGFX itself (shadow replay, effects, menu) go through our own imports, so they are never recorded.
+static void (*o_glDrawElements)(GLenum, GLsizei, GLenum, const void*) = nullptr;
+static void h_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* idx)
+{
+    o_glDrawElements(mode, count, type, idx);
+    if (!Shadow_WantCapture() || !OnRenderThread()) return;
+    if (type != GL_UNSIGNED_SHORT || (mode != GL_TRIANGLES && mode != GL_TRIANGLE_STRIP)) return;
+    Shadow_RecordDraw(mode == GL_TRIANGLE_STRIP ? 1 : 0, (int)count, (uintptr_t)idx);
+}
+static void SetupDrawHook()
+{
+    g_glCapture = HookGot("glDrawElements", &h_glDrawElements, &o_glDrawElements);
+    Shadow_SetCaptureSource(g_glCapture ? 2 : 1);
+    PS_FileLog("shadows: capture source %s", g_glCapture ? "glDrawElements (libGTASA GOT, like Real Shadow Sun)" : "rqDrawIndexed (glDrawElements GOT slot not found)");
+}
 static void SetupBufferHooks()
 {
     const bool d = HookGot("glBufferData", &h_glBufferData, &o_glBufferData);
@@ -682,13 +700,13 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
             if (access(old13, F_OK) == 0) { remove(old13); logger->Info("removed the 1.3.0/1.3.1 shadow guard file"); }
         }
         snprintf(g_guardPath, sizeof(g_guardPath), "%s/shadow_guard_v132.txt", g_dir);
-        if (g_cfg.shadows && g_cfg.shadowGuard && access(g_guardPath, F_OK) == 0)
-        {   // 1.6.5: safe mode lasts ONE launch only: the guard file is deleted now, the next launch tries shadows again
-            g_guardTripped = true; remove(g_guardPath);
-            logger->Info("shadow_guard_v132.txt found: the previous launch ended during the first shadow frames - shadows are off for THIS launch only");
-            PS_FileLog("shadows: SAFE MODE for this launch (the previous launch ended during its first shadow replays). The next launch tries again; CrashGuard = 0 in " PS_INI_NAME " disables the guard.");
+        if (access(g_guardPath, F_OK) == 0)
+        {   // 1.6.7: NO safe mode any more. A guard file left behind only means the previous launch was closed (or crashed) while the
+            // first shadow frames ran - very often the player just closed the game. Shadows stay ON; the note is only written to the log.
+            remove(g_guardPath);
+            PS_FileLog("shadows: the previous launch ended during its first shadow frames (closed or crashed) - shadows stay ON (1.6.7: no safe mode)");
         }
-        else if (g_cfg.shadows && g_cfg.shadowGuard) { FILE* gf = fopen(g_guardPath, "w"); if (gf) { fputs("exists only during the first shadow-map replays (1.6.5); CrashGuard = 0 in " PS_INI_NAME " disables this\n", gf); fclose(gf); g_guardActive = true; } }
+        if (g_cfg.shadows && g_cfg.shadowGuard) { FILE* gf = fopen(g_guardPath, "w"); if (gf) { fputs("diagnostic only (1.6.7): exists during the first shadow-map replays, never turns shadows off\n", gf); fclose(gf); g_guardActive = true; } }
         if (g_guardTripped) Shadow_SetGuardFailed(true);
         World_SetCompileShadows(g_cfg.shadows && !g_guardTripped);
     }
@@ -727,6 +745,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         PS_FileLog("post effects: %s", g_postHooked ? "in-frame before CPostEffects::MobileRender (HUD / menus untouched) if the render queue checks pass" : "swap-time (render-queue symbols missing)");
     }
     SetupBufferHooks();
+    SetupDrawHook();
     HOOKSYM(OS_ScreenSwapBuffers,     hGame, "_Z20OS_ScreenSwapBuffersv");
     HOOKSYM(AND_TouchEvent,           hGame, "_Z14AND_TouchEventiiii");
     HOOKSYM(RwCameraSetNearClipPlane, hGame, "_Z24RwCameraSetNearClipPlaneP8RwCameraf");
