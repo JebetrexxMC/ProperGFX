@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.20, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.21, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -48,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.20, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.21, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -177,7 +177,7 @@ static void PeriodicLog()
 }
 
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
-// 1.6.20 Other Render: the 16-effect chain (Stars .. Vignette, fixed order) on the scene target, before the Post Process chain
+// 1.6.20 Other Render: the 13-effect chain (RainSplash .. Vignette, fixed order) on the scene target, before the Post Process chain
 static void Mat4Mul(const float* a, const float* b, float* o) { for (int c = 0; c < 4; ++c) for (int r = 0; r < 4; ++r) { float x = 0.f; for (int k = 0; k < 4; ++k) x += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = x; } }
 static bool Mat4Inv(const float* m, float* o)
 {

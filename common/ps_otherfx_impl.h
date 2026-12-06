@@ -15,33 +15,7 @@ namespace psor {
 // slot = vec4 index * 4 + component of uP[] in the shader
 #define S(i, c) ((i) * 4 + (c))
 const Param kParams[] = {
-    // 1 Stars (P0, P1)
-    { "Amount",       "Star brightness",                 0.f,   3.f,   1.0f,  S(0,0), PT_FLOAT },
-    { "Size",         "Star size (pixels)",              0.6f,  4.f,   1.4f,  S(0,1), PT_FLOAT },
-    { "Fraction",     "How many stars",                  0.f,   0.4f,  0.09f, S(0,2), PT_FLOAT },
-    { "Twinkle",      "Twinkle",                         0.f,   1.f,   0.3f,  S(0,3), PT_FLOAT },
-    { "Grid",         "Star grid (finer = more, smaller)", 10.f, 80.f, 28.f,  S(1,0), PT_INT },
-    { "DarkLimit",    "Only where the sky is darker than", 0.05f, 0.8f, 0.3f, S(1,1), PT_FLOAT },
-    // 2 SkyDome (P2..P4)
-    { "Opacity",      "Cloud opacity",                   0.f,   1.5f,  1.0f,  S(2,0), PT_FLOAT },
-    { "Coverage",     "Cloud coverage",                 -0.5f,  0.5f,  0.0f,  S(2,1), PT_FLOAT },
-    { "Contrast",     "Cloud edge contrast",             0.5f,  3.f,   1.3f,  S(2,2), PT_FLOAT },
-    { "Size",         "Cloud size",                      0.3f,  1.5f,  0.8f,  S(2,3), PT_FLOAT },
-    { "HighClouds",   "High wispy clouds",               0.f,   1.5f,  0.7f,  S(3,0), PT_FLOAT },
-    { "WindSpeed",    "Wind speed",                      0.f,   3.f,   0.4f,  S(3,1), PT_FLOAT },
-    { "HorizonFade",  "Fade out near the horizon",       0.f,   0.6f,  0.12f, S(3,2), PT_FLOAT },
-    { "Brightness",   "Cloud brightness",                0.3f,  2.5f,  1.2f,  S(3,3), PT_FLOAT },
-    { "Shadow",       "Dark underside of thick clouds",  0.f,   1.f,   0.5f,  S(4,0), PT_FLOAT },
-    { "SilverLining", "Bright rim near the sun",         0.f,   3.f,   1.2f,  S(4,1), PT_FLOAT },
-    { "RainClouds",   "More cloud cover when it rains",  0.f,   1.f,   0.4f,  S(4,2), PT_FLOAT },
-    { "RainDark",     "Darker clouds when it rains",     0.f,   1.f,   0.5f,  S(4,3), PT_FLOAT },
-    // 3 GodRays (P5, P6)
-    { "Intensity",    "Ray intensity",                   0.f,   3.f,   1.26f, S(5,0), PT_FLOAT },
-    { "Length",       "Ray length",                      0.2f,  1.f,   0.49f, S(5,1), PT_FLOAT },
-    { "Decay",        "Ray decay",                       0.85f, 1.f,   0.96f, S(5,2), PT_FLOAT },
-    { "BrightWeight", "Bright-sky weight",               0.f,   1.f,   0.6f,  S(5,3), PT_FLOAT },
-    { "LowSunFade",   "Low-sun fade (degrees)",          0.f,   30.f,  8.f,   S(6,0), PT_FLOAT },
-    // 4 RainSplash (P7, P8)
+    // 1 RainSplash (P7, P8)
     { "Intensity",    "Splash brightness",               0.f,   3.f,   1.0f,  S(7,0), PT_FLOAT },
     { "Density",      "Splash density (at full rain)",   0.f,   1.f,   0.35f, S(7,1), PT_FLOAT },
     { "Spacing",      "Spot spacing (m)",                0.6f,  4.f,   1.4f,  S(7,2), PT_FLOAT },
@@ -49,7 +23,7 @@ const Param kParams[] = {
     { "Ripple",       "Ripple radius (m)",               0.1f,  1.f,   0.4f,  S(8,0), PT_FLOAT },
     { "Distance",     "Draw distance (m)",               5.f,   60.f,  25.f,  S(8,1), PT_FLOAT },
     { "ManualRain",   "Manual rain (0 = the game's rain)", 0.f, 1.f,   0.0f,  S(8,2), PT_FLOAT },
-    // 5 RainReflection (P9, P10)
+    // 2 RainReflection (P9, P10)
     { "Strength",     "Reflection strength",             0.f,   2.f,   1.0f,  S(9,0), PT_FLOAT },
     { "Fresnel",      "Fresnel sharpness",               1.f,   8.f,   3.0f,  S(9,1), PT_FLOAT },
     { "Sheen",        "Wet sheen (everywhere)",          0.f,   1.f,   0.7f,  S(9,2), PT_FLOAT },
@@ -58,7 +32,7 @@ const Param kParams[] = {
     { "RayLength",    "Ray length (m)",                  5.f,   200.f, 60.f,  S(10,1), PT_FLOAT },
     { "Steps",        "Ray steps",                       6.f,   20.f,  12.f,  S(10,2), PT_INT },
     { "KeepWet",      "Kept wetness when it is dry",     0.f,   1.f,   0.0f,  S(10,3), PT_FLOAT },
-    // 6 Fog (P11, P12)
+    // 3 Fog (P11, P12)
     { "Density",      "Fog density (per 1000 m)",        0.f,   20.f,  4.0f,  S(11,0), PT_FLOAT },
     { "Start",        "Fog start (m)",                   0.f,   300.f, 20.f,  S(11,1), PT_FLOAT },
     { "MaxFog",       "Maximum fog",                     0.f,   1.f,   0.85f, S(11,2), PT_FLOAT },
@@ -67,7 +41,7 @@ const Param kParams[] = {
     { "AutoColor",    "Match sky colour",                0.f,   1.f,   0.8f,  S(12,1), PT_FLOAT },
     { "RainDensity",  "Rain: extra density (x)",         0.f,   10.f,  3.0f,  S(12,2), PT_FLOAT },
     { "RainMaxFog",   "Rain: maximum fog",               0.f,   1.f,   0.96f, S(12,3), PT_FLOAT },
-    // 7 WaterFX (P13, P14)
+    // 4 WaterFX (P13, P14)
     { "WaterLevel",   "Water level (m, sea = 0)",       -5.f,   50.f,  0.0f,  S(13,0), PT_FLOAT },
     { "Waves",        "Wave strength",                   0.f,   2.f,   1.0f,  S(13,1), PT_FLOAT },
     { "WaveSpeed",    "Wave speed",                      0.f,   3.f,   1.0f,  S(13,2), PT_FLOAT },
@@ -76,24 +50,24 @@ const Param kParams[] = {
     { "Foam",         "Shore foam",                      0.f,   2.f,   1.0f,  S(14,1), PT_FLOAT },
     { "DeepTint",     "Deep water tint",                 0.f,   1.f,   0.5f,  S(14,2), PT_FLOAT },
     { "Tolerance",    "Surface height tolerance (m)",    0.05f, 3.f,   0.6f,  S(14,3), PT_FLOAT },
-    // 8 VehicleLights (P15, P16)
+    // 5 VehicleLights (P15, P16)
     { "Strength",     "Light on wet road",               0.f,   4.f,   1.4f,  S(15,0), PT_FLOAT },
     { "StreakLength", "Road splash length",              0.f,   0.3f,  0.12f, S(15,1), PT_FLOAT },
     { "Threshold",    "Light brightness threshold",      0.5f,  1.f,   0.8f,  S(15,2), PT_FLOAT },
     { "Daytime",      "Also in daytime",                 0.f,   1.f,   0.0f,  S(15,3), PT_FLOAT },
     { "Spray",        "Rain spray glow",                 0.f,   3.f,   1.0f,  S(16,0), PT_FLOAT },
     { "SprayStart",   "Spray starts at rain amount",     0.f,   1.f,   0.1f,  S(16,1), PT_FLOAT },
-    // 9 MXAO (P17)
+    // 6 MXAO (P17)
     { "Amount",       "Ambient occlusion amount",        0.f,   3.f,   1.13f, S(17,0), PT_FLOAT },
     { "Radius",       "Sample radius (m)",               0.2f,  8.f,   1.0f,  S(17,1), PT_FLOAT },
     { "Samples",      "Samples",                         4.f,   16.f,  8.f,   S(17,2), PT_INT },
     { "FadeEnd",      "Fade out at (m)",                 10.f,  400.f, 150.f, S(17,3), PT_FLOAT },
-    // 10 SSGI (P18)
+    // 7 SSGI (P18)
     { "Intensity",    "GI intensity",                    0.f,   4.f,   1.0f,  S(18,0), PT_FLOAT },
     { "Radius",       "Search radius (screen width)",    0.01f, 0.3f,  0.08f, S(18,1), PT_FLOAT },
     { "Saturation",   "Bounce colour boost",             0.f,   6.f,   2.0f,  S(18,2), PT_FLOAT },
     { "MaxDist",      "Max light distance (m)",          1.f,   60.f,  16.f,  S(18,3), PT_FLOAT },
-    // 11 BloomDOF (P19..P21)
+    // 8 BloomDOF (P19..P21)
     { "Bloom",        "Bloom",                           0.f,   1.f,   1.f,   S(19,0), PT_BOOL },
     { "Intensity",    "Bloom intensity",                 0.f,   3.f,   0.8f,  S(19,1), PT_FLOAT },
     { "Threshold",    "Bloom threshold",                 0.f,   1.f,   0.6f,  S(19,2), PT_FLOAT },
@@ -106,14 +80,14 @@ const Param kParams[] = {
     { "FarRange",     "DOF far range (m)",               1.f,   1000.f,374.f, S(21,1), PT_FLOAT },
     { "AutoFocus",    "Auto focus (screen centre)",      0.f,   1.f,   0.f,   S(21,2), PT_BOOL },
     { "SkyBlur",      "Blur the sky",                    0.f,   1.f,   1.f,   S(21,3), PT_FLOAT },
-    // 12 MotionBlur (P22)
+    // 9 MotionBlur (P22)
     { "Strength",     "Blur strength",                   0.f,   3.f,   1.0f,  S(22,0), PT_FLOAT },
     { "Samples",      "Samples",                         4.f,   16.f,  8.f,   S(22,1), PT_INT },
     { "MaxBlur",      "Maximum blur length",             0.005f,0.25f, 0.06f, S(22,2), PT_FLOAT },
     { "Protect",      "Keep sharp: closer than (m)",     0.f,   20.f,  4.f,   S(22,3), PT_FLOAT },
-    // 13 LUT (P23)
+    // 10 LUT (P23)
     { "Intensity",    "LUT intensity (the LUT picked under Post Process > LUT)", 0.f, 1.f, 1.0f, S(23,0), PT_FLOAT },
-    // 14 Finish (P24, P25)
+    // 11 Finish (P24, P25)
     { "CA",           "Chromatic aberration",            0.f,   0.2f,  0.0f,  S(24,0), PT_FLOAT },
     { "Sharpen",      "Sharpen",                         0.f,   1.5f,  0.3f,  S(24,1), PT_FLOAT },
     { "Contrast",     "Contrast (adaptive)",             0.5f,  1.8f,  1.0f,  S(24,2), PT_FLOAT },
@@ -122,12 +96,12 @@ const Param kParams[] = {
     { "Red",          "Colour gradient: red",            0.5f,  1.5f,  1.0f,  S(25,1), PT_FLOAT },
     { "Green",        "Colour gradient: green",          0.5f,  1.5f,  1.0f,  S(25,2), PT_FLOAT },
     { "Blue",         "Colour gradient: blue",           0.5f,  1.5f,  1.0f,  S(25,3), PT_FLOAT },
-    // 15 Tonemap (P26)
+    // 12 Tonemap (P26)
     { "Mode",         "Curve (0 ACES, 1 Filmic, 2 Reinhard, 3 Neutral)", 0.f, 3.f, 0.f, S(26,0), PT_INT },
     { "Exposure",     "Exposure (EV)",                  -2.f,   2.f,   0.0f,  S(26,1), PT_FLOAT },
     { "WhitePoint",   "White point",                     1.f,   8.f,   2.0f,  S(26,2), PT_FLOAT },
     { "Strength",     "Strength",                        0.f,   1.f,   1.0f,  S(26,3), PT_FLOAT },
-    // 16 Vignette (P27)
+    // 13 Vignette (P27)
     { "Amount",       "Amount",                          0.f,   1.f,   0.35f, S(27,0), PT_FLOAT },
     { "Radius",       "Radius",                          0.f,   2.f,   1.0f,  S(27,1), PT_FLOAT },
     { "Softness",     "Softness",                        0.01f, 2.f,   0.5f,  S(27,2), PT_FLOAT },
@@ -137,22 +111,19 @@ const Param kParams[] = {
 const int kParamCount = (int)(sizeof(kParams) / sizeof(kParams[0]));
 
 const EffectInfo kEffects[E_COUNT] = {
-    { "Stars",          "1  Stars",                          "Stars in the night sky (hidden by clouds, rain and daylight).", true, 0, 6 },
-    { "SkyDome",        "2  SkyDome (clouds)",               "Moving clouds over the game's sky, lit by the sun / moon. Rain adds cover and darkens them.", true, 6, 12 },
-    { "GodRays",        "3  GodRays (sun rays)",             "Rays from the sun through gaps in buildings, trees and clouds. Only while the sun is up and on screen.", true, 18, 5 },
-    { "RainSplash",     "4  RainSplash (ripples)",           "Automatic when it rains: drops hitting the ground with rings and splashes.", true, 23, 7 },
-    { "RainReflection", "5  RainReflection (fake SSR) BETA", "Automatic when it rains / roads are wet: puddles and wet roads mirror what is on screen and the sky.", true, 30, 8 },
-    { "Fog",            "6  Fog",                            "Distance and height haze in the sky colour. Thicker and greyer in the rain.", true, 38, 8 },
-    { "WaterFX",        "7  WaterFX BETA",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 46, 8 },
-    { "VehicleLights",  "8  VehicleLights (road splash)",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 54, 6 },
-    { "MXAO",           "9  MXAO",                           "Ambient occlusion: contact shade in corners and under objects.", false, 60, 4 },
-    { "SSGI",           "10 SSGI",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 64, 4 },
-    { "BloomDOF",       "11 BloomDOF (bloom + DOF)",         "Glow around bright light, and an optional far blur.", false, 68, 12 },
-    { "MotionBlur",     "12 MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 80, 4 },
-    { "LUT",            "13 LUT",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 84, 1 },
-    { "Finish",         "14 Finish (CA, sharpen, colour, contrast)", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 85, 8 },
-    { "Tonemap",        "15 Tonemap",                        "Filmic curve. Leave it off when HDR is on in the main chain (it would be applied twice).", false, 93, 4 },
-    { "Vignette",       "16 Vignette",                       "Darker screen edges.", true, 97, 4 },
+    { "RainSplash",     "1  RainSplash (ripples)",           "Automatic when it rains: drops hitting the ground with rings and splashes.", true, 0, 7 },
+    { "RainReflection", "2  RainReflection (fake SSR) BETA", "Automatic when it rains / roads are wet: puddles and wet roads mirror what is on screen and the sky.", true, 7, 8 },
+    { "Fog",            "3  Fog",                            "Distance and height haze in the sky colour. Thicker and greyer in the rain.", true, 15, 8 },
+    { "WaterFX",        "4  WaterFX BETA",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 23, 8 },
+    { "VehicleLights",  "5  VehicleLights (road splash)",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 31, 6 },
+    { "MXAO",           "6  MXAO",                           "Ambient occlusion: contact shade in corners and under objects.", false, 37, 4 },
+    { "SSGI",           "7  SSGI",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 41, 4 },
+    { "BloomDOF",       "8  BloomDOF (bloom + DOF)",         "Glow around bright light, and an optional far blur.", false, 45, 12 },
+    { "MotionBlur",     "9  MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 57, 4 },
+    { "LUT",            "10 LUT",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 61, 1 },
+    { "Finish",         "11 Finish (CA, sharpen, colour, contrast)", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 62, 8 },
+    { "Tonemap",        "12 Tonemap",                        "Filmic curve. Leave it off when HDR is on in the main chain (it would be applied twice).", false, 70, 4 },
+    { "Vignette",       "13 Vignette",                       "Darker screen edges. This is the only vignette (the old Post Process one was removed).", true, 74, 4 },
 };
 
 namespace {
@@ -205,7 +176,7 @@ void Save(const char* path)
     EnsureDefaults();
     FILE* f = fopen(path, "w");
     if (!f) return;
-    fprintf(f, "; TyFMCGFX [OtherRender] - 16 effects, always run in this order (top to bottom). 1 = on, 0 = off.\n");
+    fprintf(f, "; TyFMCGFX [OtherRender] - 13 effects, always run in this order (top to bottom). 1 = on, 0 = off.\n");
     fprintf(f, "[OtherRender]\nEnabled = %d\n", g_s.master ? 1 : 0);
     for (int e = 0; e < E_COUNT; ++e)
     {
@@ -238,7 +209,7 @@ bool WantsDepth()
 {
     EnsureDefaults();
     if (!g_s.master) return false;
-    for (int e = 0; e <= E_MOTION; ++e) if (g_s.on[e]) return true;   // 1..12 use the depth / camera (LUT .. Vignette don't)
+    for (int e = 0; e <= E_MOTION; ++e) if (g_s.on[e]) return true;   // 1..9 use the depth / camera (LUT .. Vignette don't)
     return false;
 }
 const Stats& GetStats() { return g_st; }
@@ -250,13 +221,13 @@ const char* kVS =
 "attribute vec2 aPos; varying vec2 vUV;\n"
 "void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 
-// Shared header. DK = depth kind. P_SKY / P_RAYMASK / P_RAYBLUR / P_AO / P_AOBLUR / P_SURF / P_BRIGHT / P_BLUR / P_FINAL select the pass.
+// Shared header. DK = depth kind. P_AO / P_AOBLUR / P_SURF / P_BRIGHT / P_BLUR / P_FINAL select the pass.
 const char* kHead =
 "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
 "varying vec2 vUV;\n"
 "uniform sampler2D uTex;\n"       // unit 0: the picture so far
 "uniform sampler2D uDepth;\n"     // unit 1
-"uniform sampler2D uAux;\n"       // unit 2: god rays / AO+GI / bloom
+"uniform sampler2D uAux;\n"       // unit 2: AO+GI / bloom
 "uniform sampler2D uAux2;\n"      // unit 3: DOF blur
 "uniform sampler2D uLut;\n"       // unit 4
 "uniform vec4 uRes;\n"            // w, h, 1/w, 1/h of the target
@@ -303,67 +274,7 @@ const char* kHead =
 "vec3 skyCol(vec3 d){ float t = clamp(d.z * 1.6, 0.0, 1.0); return mix(uSkyH.rgb, uSkyZ.rgb, t); }\n";
 
 const char* kBody =
-// ---------------------------------------------------------------- 1 Stars + 2 SkyDome (sky pixels only)
-"#ifdef P_SKY\n"
-"void main(){\n"
-"  vec3 c = texture2D(uTex, vUV).rgb; vec3 p;\n"
-"  if (geo(vUV, p)) { gl_FragColor = vec4(c, 1.0); return; }\n"
-"  vec3 d = viewDir(vUV); float rain = uEnv.x; float night = uSun.w; float t = uCam.w;\n"
-"#ifdef F_STARS\n"
-"  if (d.z > 0.0) {\n"
-"    float g = uP[1].x; vec2 sc = vec2(atan(d.y, d.x) * 0.159155 + 0.5, asin(clamp(d.z, -1.0, 1.0)) * 0.31831 + 0.5);\n"
-"    float rot = uSunS.w / 24.0 * 0.04; sc.x = fract(sc.x + rot);\n"
-"    vec2 gp = sc * vec2(g * 4.0, g * 2.0); vec2 cell = floor(gp); vec2 f = fract(gp);\n"
-"    float h = hash12(cell);\n"
-"    if (h < uP[0].z) {\n"
-"      vec2 sp = 0.2 + 0.6 * hash22(cell + 7.0); float px = uP[0].y / (uRes.y * 0.6) * g * 2.0;\n"
-"      float r = length((f - sp) * vec2(1.0, 0.5)); float b = smoothstep(px, 0.0, r);\n"
-"      float tw = 1.0 - uP[0].w * (0.5 + 0.5 * sin(t * (2.0 + 6.0 * h) + h * 120.0));\n"
-"      vec3 sc3 = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), hash12(cell + 3.1));\n"
-"      float dark = clamp(1.0 - luma(c) / uP[1].y, 0.0, 1.0);\n"
-"      c += sc3 * b * tw * uP[0].x * night * dark * (1.0 - rain) * smoothstep(0.0, 0.12, d.z);\n"
-"    }\n"
-"  }\n"
-"#endif\n"
-"#ifdef F_SKYDOME\n"
-"  if (d.z > 0.0) {\n"
-"    vec3 sun = uSun.xyz; vec3 L = sun.z > -0.1 ? sun : -sun;\n"   // the moon is opposite the sun
-"    float hgt = 1.0 / max(d.z + 0.06, 0.06);\n"
-"    vec2 wind = vec2(1.0, 0.35) * t * uP[3].y * 0.02;\n"
-"    vec2 uv = d.xy * hgt * (0.55 / uP[2].w) + wind;\n"
-"    float cov = uP[2].y + rain * uP[4].z * 0.5;\n"
-"    float n = fbm(uv);\n"
-"    float dens = clamp((n - 0.5 + cov) * uP[2].z * 2.0 + 0.5, 0.0, 1.0); dens = smoothstep(0.35, 0.85, dens);\n"
-"    float n2 = fbm(uv * 0.5 * vec2(3.0, 0.7) - wind * 1.6 + 31.0); float hi = smoothstep(0.55, 0.85, n2) * uP[3].x * 0.5;\n"
-"    float self = fbm(uv + L.xy * 0.12) ; float shade = clamp(1.0 - (self - n) * 4.0 - dens * uP[4].x * 0.6, 0.25, 1.2);\n"
-"    float mu = max(dot(d, L), 0.0); float silver = pow(mu, 12.0) * uP[4].y * (1.0 - dens) * 2.0 + pow(mu, 4.0) * 0.3;\n"
-"    float lowSun = 1.0 - smoothstep(0.0, 0.35, sun.z);\n"
-"    vec3 day = mix(vec3(1.0), vec3(1.0, 0.72, 0.5), lowSun * (1.0 - night));\n"
-"    vec3 base = mix(day, vec3(0.10, 0.12, 0.18), night);\n"
-"    vec3 sky = c;\n"
-"    vec3 cc = base * (shade + silver) * uP[3].w * mix(vec3(1.0), sky / max(luma(sky), 0.05), 0.3);\n"
-"    cc = mix(cc, cc * vec3(0.55, 0.57, 0.6), rain * uP[4].w);\n"
-"    float a = (dens + hi * (1.0 - dens)) * uP[2].x * smoothstep(0.0, max(uP[3].z, 0.001), d.z);\n"
-"    c = mix(c, cc, clamp(a, 0.0, 1.0));\n"
-"  }\n"
-"#endif\n"
-"  gl_FragColor = vec4(c, 1.0);\n"
-"}\n"
-"#endif\n"
-// ---------------------------------------------------------------- 3 GodRays: sky mask (1/4) and radial blur (1/4)
-"#ifdef P_RAYMASK\n"
-"void main(){ vec3 p; vec3 c = texture2D(uTex, vUV).rgb;\n"
-"  if (geo(vUV, p)) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
-"  vec2 s = (vUV - uSunS.xy) * vec2(uRes.x / uRes.y, 1.0); float facing = exp(-dot(s, s) * 7.7);\n"
-"  float b = mix(1.0, smoothstep(0.35, 1.0, luma(c)), uP[5].w);\n"
-"  gl_FragColor = vec4(c * b * (0.25 + facing), 1.0); }\n"
-"#endif\n"
-"#ifdef P_RAYBLUR\n"
-"void main(){ vec2 dlt = (vUV - uSunS.xy) * uP[5].y / 32.0; vec2 uv = vUV; vec3 acc = vec3(0.0); float w = 1.0, ws = 0.0;\n"
-"  for (int i = 0; i < 32; ++i) { acc += texture2D(uTex, uv).rgb * w; ws += w; w *= uP[5].z; uv -= dlt; }\n"
-"  gl_FragColor = vec4(acc / max(ws, 1e-3), 1.0); }\n"
-"#endif\n"
-// ---------------------------------------------------------------- 9 MXAO + 10 SSGI (half res, from depth + the picture)
+// ---------------------------------------------------------------- 6 MXAO + 7 SSGI (half res, from depth + the picture)
 "#ifdef P_AO\n"
 "void main(){ vec3 p; if (!geo(vUV, p)) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
 "  vec3 n = normalAt(vUV, p); float dist = length(p);\n"
@@ -395,7 +306,7 @@ const char* kBody =
 "    s += texture2D(uAux, uv) * w; ws += w; }\n"
 "  gl_FragColor = s / max(ws, 1e-3); }\n"
 "#endif\n"
-// ---------------------------------------------------------------- 3 .. 10 on the world (full res)
+// ---------------------------------------------------------------- 1 .. 7 on the world (full res)
 "#ifdef P_SURF\n"
 "vec3 ssr(vec3 p, vec3 r, float len, float steps, out float hit){\n"
 "  hit = 0.0;\n"
@@ -408,10 +319,6 @@ const char* kBody =
 "void main(){\n"
 "  vec3 c = texture2D(uTex, vUV).rgb; vec3 p; bool g = geo(vUV, p);\n"
 "  float rain = uEnv.x, wetG = uEnv.y, night = uSun.w, t = uCam.w;\n"
-"#ifdef F_GODRAYS\n"
-"  { float el = asin(clamp(uSun.z, -1.0, 1.0)) * 57.2958; float fade = uP[6].x > 0.0 ? clamp(el / uP[6].x, 0.0, 1.0) : 1.0;\n"
-"    c += texture2D(uAux, vUV).rgb * vec3(1.0, 0.88, 0.65) * uP[5].x * uSunS.z * fade * (1.0 - rain * 0.8) * 0.6; }\n"
-"#endif\n"
 "  if (g) {\n"
 "    vec3 n = normalAt(vUV, p); float dist = length(p); vec3 wp = p + uCam.xyz; vec3 v = p / max(dist, 1e-3);\n"
 "    bool water = false;\n"
@@ -693,8 +600,6 @@ bool Render(const Frame& f)
     const float rainEff = f.rain;
 
     // which passes this frame
-    const bool sky    = depth && ((On(E_STARS) && night > 0.01f && rainEff < 0.98f) || On(E_SKYDOME));
-    const bool rays   = depth && On(E_GODRAYS) && f.sunVis > 0.01f && f.sun[2] > 0.f;
     const bool splash = depth && On(E_RAINSPLASH) && (rainEff > 0.02f || V(8 * 4 + 2) > 0.02f);
     const bool refl   = depth && On(E_RAINREFL) && (rainEff > 0.02f || f.wet > 0.02f || V(10 * 4 + 3) > 0.02f);
     const bool fog    = depth && On(E_FOG);
@@ -702,14 +607,14 @@ bool Render(const Frame& f)
     const bool vl     = depth && On(E_VLIGHTS) && (f.wet > 0.02f || rainEff > 0.02f) && (night > 0.01f || V(15 * 4 + 3) > 0.01f);
     const bool mxao   = depth && On(E_MXAO);
     const bool ssgi   = depth && On(E_SSGI);
-    const bool surf   = rays || splash || refl || fog || water || vl || mxao || ssgi;
+    const bool surf   = splash || refl || fog || water || vl || mxao || ssgi;
     const bool bloom  = On(E_BLOOMDOF) && V(19 * 4 + 0) > 0.5f && V(19 * 4 + 1) > 0.01f;
     const bool dof    = depth && On(E_BLOOMDOF) && V(20 * 4 + 2) > 0.5f && V(20 * 4 + 3) > 0.01f;
     const bool motion = depth && On(E_MOTION) && S.havePrev && V(22 * 4 + 0) > 0.01f;
     const bool lut    = On(E_LUT) && f.lutTex && V(23 * 4) > 0.01f;
     const bool fin    = On(E_FINISH), tm = On(E_TONEMAP), vig = On(E_VIGNETTE) && V(27 * 4) > 0.01f;
     const bool final_ = bloom || dof || motion || lut || fin || tm || vig;
-    if (!sky && !surf && !final_)
+    if (!surf && !final_)
     {
         snprintf(g_st.status, sizeof(g_st.status), depth ? "on - nothing to draw this frame (night / rain / sun dependent effects)" : "on - waiting for the scene depth / camera");
         if (f.haveCam) { memcpy(S.prevVP, f.vp, sizeof(S.prevVP)); memcpy(S.prevCam, f.cam, sizeof(S.prevCam)); S.havePrev = true; }
@@ -739,7 +644,7 @@ bool Render(const Frame& f)
 
     char dk[48]; snprintf(dk, sizeof(dk), "#define DK %d\n", depth ? f.depthKind : 0);
     // count the full-res passes so the last one writes straight into the game's target
-    const int nFull = (sky ? 1 : 0) + (surf ? 1 : 0) + (final_ ? 1 : 0);
+    const int nFull = (surf ? 1 : 0) + (final_ ? 1 : 0);
     int doneFull = 0;
     GLuint cur = S.scene; bool useA = true;
     auto fullTarget = [&](void) -> const RT* {
@@ -751,28 +656,7 @@ bool Render(const Frame& f)
     };
     auto fail = [&](const char* why) { snprintf(g_st.status, sizeof(g_st.status), "%s", why); return false; };
 
-    // ---- 1 Stars, 2 SkyDome
-    if (sky)
-    {
-        std::string d = std::string(dk) + "#define P_SKY\n"; if (On(E_STARS)) d += "#define F_STARS\n"; if (On(E_SKYDOME)) d += "#define F_SKYDOME\n";
-        Prog* P = Get(d); if (!P) return fail("sky shader failed");
-        const RT* t = fullTarget(); if (t == (const RT*)-1) return fail("render target failed");
-        Common(*P, f, t, night, skyH, skyZ, false); Tex(0, cur); Draw();
-        if (t) cur = t->tex;
-    }
-    // ---- 3 GodRays (mask + blur at 1/4)
-    GLuint raysTex = S.dummy;
-    if (rays)
-    {
-        const int qw = (w + 3) / 4, qh = (h + 3) / 4;
-        if (!Make(S.q1, qw, qh) || !Make(S.q2, qw, qh)) return fail("render target failed");
-        Prog* M = Get(std::string(dk) + "#define P_RAYMASK\n"); Prog* B = Get(std::string(dk) + "#define P_RAYBLUR\n");
-        if (!M || !B) return fail("god ray shader failed");
-        To(S.q1); Common(*M, f, &S.q1, night, skyH, skyZ, false); Tex(0, cur); Draw();
-        To(S.q2); Common(*B, f, &S.q2, night, skyH, skyZ, false); Tex(0, S.q1.tex); Draw();
-        raysTex = S.q2.tex;
-    }
-    // ---- 9 MXAO / 10 SSGI (half res)
+    // ---- 6 MXAO / 7 SSGI (half res)
     GLuint aoTex = S.dummy;
     if (mxao || ssgi)
     {
@@ -785,15 +669,15 @@ bool Render(const Frame& f)
         To(S.h2); Common(*B, f, &S.h2, night, skyH, skyZ, false); Tex(2, S.h1.tex); Draw();
         aoTex = S.h2.tex;
     }
-    // ---- 3..10 on the world
+    // ---- 1..7 on the world
     if (surf)
     {
         std::string d = std::string(dk) + "#define P_SURF\n";
-        if (rays) d += "#define F_GODRAYS\n"; if (splash) d += "#define F_SPLASH\n"; if (refl) d += "#define F_RREFL\n"; if (fog) d += "#define F_FOG\n";
+        if (splash) d += "#define F_SPLASH\n"; if (refl) d += "#define F_RREFL\n"; if (fog) d += "#define F_FOG\n";
         if (water) d += "#define F_WATER\n"; if (vl) d += "#define F_VLIGHTS\n"; if (mxao) d += "#define F_MXAO\n"; if (ssgi) d += "#define F_SSGI\n";
         Prog* P = Get(d); if (!P) return fail("surface shader failed");
         const RT* t = fullTarget(); if (t == (const RT*)-1) return fail("render target failed");
-        Common(*P, f, t, night, skyH, skyZ, false); Tex(0, cur); Tex(2, raysTex); Tex(3, aoTex); Draw();
+        Common(*P, f, t, night, skyH, skyZ, false); Tex(0, cur); Tex(3, aoTex); Draw();
         if (t) cur = t->tex;
     }
     // ---- 11 bloom chain (1/4 bright, 1/8 blur x2) + DOF blur (1/4)

@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.20, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.21, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -51,7 +51,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.20, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.21, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -219,7 +219,7 @@ static void PeriodicLog()
 }
 
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
-// 1.6.20 Other Render: the 16-effect chain (Stars .. Vignette, fixed order) on the scene target, before the Post Process chain
+// 1.6.20 Other Render: the 13-effect chain (RainSplash .. Vignette, fixed order) on the scene target, before the Post Process chain
 static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi)
 {
     if (!g_inGame || !g_cfg.enabled || !psor::Active()) return false;

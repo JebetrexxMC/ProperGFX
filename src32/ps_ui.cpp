@@ -464,12 +464,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     if (FeatureBegin("Dithering - banding fix", &s.dither)) { Note("Triangular dither in the final pass (dark gradients, sky)."); FeatureEnd(); }
-    if (FeatureBegin("Vignette", &s.vignette))
-    {
-        SliderDN("Strength", &s.vignetteStrength, 0.f, 1.f);
-        SliderF("Size", &s.vignetteSize, 0.2f, 1.2f);
-        FeatureEnd();
-    }
+    // 1.6.21: the old Vignette is gone - Other Render > 13 Vignette is the only one (no doubled dark edges)
 
     // ---------------------------------------------------------------- anti-aliasing & sharpen
     } if (Page(page, P_AA, "ANTI-ALIASING & SHARPEN")) {

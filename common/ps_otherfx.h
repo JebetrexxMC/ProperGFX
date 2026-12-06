@@ -1,11 +1,11 @@
-// TyFMCGFX 1.6.20 - [OtherRender]: the 16-effect chain modelled on OOS Zonka Shaders V2 (both builds).
+// TyFMCGFX 1.6.20 - [OtherRender]: the 13-effect chain modelled on OOS Zonka Shaders V2 (both builds).
 //
 // The effects run in this fixed order, top to bottom. Each one reads the picture the one above it left, so water and
 // the rain reflection can never fight over the same pixels (the reason for the order - see docs/RESEARCH_ZonkaV2.md):
-//    1 Stars           2 SkyDome (clouds)   3 GodRays          4 RainSplash (ripples, automatic in rain)
-//    5 RainReflection  6 Fog                7 WaterFX (beta)   8 VehicleLights (road light + splash)
-//    9 MXAO           10 SSGI              11 BloomDOF        12 MotionBlur
-//   13 LUT            14 Finish (CA, sharpen, colour, adaptive contrast)   15 Tonemap   16 Vignette
+//    1 RainSplash (ripples, automatic in rain)   2 RainReflection (fake SSR, beta)   3 Fog   4 WaterFX (beta)
+//    5 VehicleLights (road light + splash)       6 MXAO   7 SSGI   8 BloomDOF   9 MotionBlur
+//   10 LUT   11 Finish (CA, sharpen, colour, adaptive contrast)   12 Tonemap   13 Vignette (the only vignette)
+// 1.6.21: Stars, SkyDome and GodRays were removed (they looked like a flat fake sky in front of the game's own clouds).
 //
 // Our own GLSL ES 1.00 (no Zonka / ooshadefx code or textures: its EULA forbids reuploading any part). The Zonka effect
 // list, their settings and their order were used as the reference. Runs before TyFMCGFX's own post effects, inside the
@@ -15,7 +15,7 @@
 
 namespace psor {
 
-enum Effect { E_STARS, E_SKYDOME, E_GODRAYS, E_RAINSPLASH, E_RAINREFL, E_FOG, E_WATER, E_VLIGHTS,
+enum Effect { E_RAINSPLASH, E_RAINREFL, E_FOG, E_WATER, E_VLIGHTS,
               E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_LUT, E_FINISH, E_TONEMAP, E_VIGNETTE, E_COUNT };
 
 enum ParamType { PT_FLOAT, PT_INT, PT_BOOL };

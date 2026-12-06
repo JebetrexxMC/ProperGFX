@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.21 - Other Render trimmed to 13 effects, one vignette
+
+- Removed from Other Render: Stars, SkyDome (clouds) and GodRays. The cloud layer looked like a flat, fake skybox in front of the game's own clouds.
+- Removed the 64-bit Sky > NightSky stars, Milky Way and shooting stars as well, so no star layer is drawn anywhere. City glow stays.
+- Removed the old Post Process > Vignette. The Other Render Vignette (number 13, on by default) is now the only vignette, so the screen edges are never darkened twice.
+- New order, top to bottom: RainSplash, RainReflection (BETA), Fog, WaterFX (BETA), VehicleLights, MXAO, SSGI, BloomDOF, MotionBlur, LUT, Finish, Tonemap, Vignette. It is still fixed in code.
+- Existing otherrender.ini files keep working. The removed sections are ignored and dropped on the next save.
+- Not tested on a device yet. All 120 shader variants compile with the Khronos GLSL ES 1.00 validator.
+
 ## 1.6.20 - Other Render: 16 effects in a fixed order
 
 - New menu page "Other Render" (both builds, before Interface). It has 16 effects that always run in this order, top to bottom: Stars, SkyDome (clouds), GodRays, RainSplash (ripples), RainReflection (fake SSR, BETA), Fog, WaterFX (BETA), VehicleLights (road splash), MXAO, SSGI, BloomDOF, MotionBlur, LUT, Finish (CA, sharpen, colour gradient, contrast adaptive), Tonemap, Vignette.

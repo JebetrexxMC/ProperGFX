@@ -181,7 +181,7 @@ bool Deferred_Wanted(const PSSettings& s)
     const bool lit = s.deferredOn && (s.aoOn || s.ambientOn || s.skylightOn || s.contactOn || s.volFogOn || s.headlightsOn || s.ssrOn || s.rainSurfOn ||
                                       s.rainFallOn || s.causticsOn || s.pbrSkyOn || s.auroraOn ||
                                       s.dynLightsOn || s.beamsOn || s.moonLightOn || s.moonRaysOn || s.moonGlitterOn || s.nightLookOn ||
-                                      s.starsOn || s.cityGlowOn || s.lightningOn);
+                                      s.cityGlowOn || s.lightningOn);   // 1.6.21: stars removed
     const bool dof = s.postFx && s.tiltShift && s.dofMode == 2;
     return lit || dof || Deferred_PostWanted(s);
 }
@@ -212,7 +212,7 @@ void Deferred_AfterScene(const PSSettings& s, int level)
     const bool  moonRays = s.moonRaysOn && moonUp > 0.f && s.moonRays > 0.01f;
     const float flash = s.lightningOn ? fminf(fmaxf(D.f.lightning, 0.f), 1.f) * s.lightning : 0.f;
     const bool  nightFx = nL > 0 || (s.moonLightOn && moonUp > 0.f) || (s.moonGlitterOn && moonUp > 0.f) || (s.nightLookOn && night > 0.02f) ||
-                          ((s.starsOn || s.cityGlowOn) && night > 0.05f) || flash > 0.01f;
+                          (s.cityGlowOn && night > 0.05f) || flash > 0.01f;
     D.st.lights = nL; D.st.beams = nB;
     const bool wantAO   = s.deferredOn && s.aoOn && s.aoIntensity > 0.01f && level < 3;
     const bool wantVol  = s.deferredOn && ((s.volFogOn && s.volFogDensity.v > 0.001f) || (s.headlightsOn && D.f.headlights) || nB > 0 || moonRays) && level < 3;
@@ -321,9 +321,8 @@ void Deferred_AfterScene(const PSSettings& s, int level)
                 S4(p, "uMoon2", s.moonGlitterOn ? s.moonGlitter * moonUp : 0.f, fogGlow ? s.lampGlow : 0.f, fogGlow ? s.neonGlow : 0.f,
                    (s.aoMultiBounce && aoOk) ? 1.f : 0.f);
                 S4(p, "uNL", s.nightContrast, s.nightExposure, s.nightColourShift, s.nightLookOn ? night : 0.f);
-                const float clear = 1.f - fminf(fmaxf(D.f.rain, 0.f), 1.f);
-                S4(p, "uSky2", s.cityGlowOn ? s.cityGlow * night : 0.f, s.starsOn ? s.stars * night * clear : 0.f,
-                   s.starsOn ? s.milkyWay * night * clear : 0.f, s.starsOn ? s.shootingStars * night * clear : 0.f);
+                S4(p, "uSky2", s.cityGlowOn ? s.cityGlow * night : 0.f, 0.f,
+                   0.f, 0.f);   // 1.6.21: stars / Milky Way / shooting stars removed
             }
             Draw();
             BlitTo(D.compRT, (GLuint)c.fbo, w, h);

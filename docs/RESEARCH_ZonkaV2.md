@@ -28,3 +28,9 @@ Tonemap, Vignette. The order is fixed:
 P_SKY (stars + clouds) -> P_RAYMASK + P_RAYBLUR at 1/4 res -> P_AO + P_AOBLUR at 1/2 res -> P_SURF (god rays, splash, rain
 reflection, fog, water, vehicle lights, AO/GI apply) -> P_BRIGHT + P_BLUR (bloom, DOF) -> P_FINAL (DOF, motion blur, bloom, LUT,
 Finish, Tonemap, Vignette). Only the passes of enabled effects run; each pass is one shader variant chosen by #define.
+
+## 1.6.21 change
+
+Stars, SkyDome and GodRays were removed on request (the sky layer read as a flat fake skybox). P_SKY, P_RAYMASK and P_RAYBLUR
+are gone; the chain is now 13 effects: RainSplash .. Vignette. The old Post Process vignette was removed so only the Other Render
+one remains.

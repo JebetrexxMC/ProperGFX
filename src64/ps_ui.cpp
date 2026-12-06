@@ -463,14 +463,7 @@ void DrawSky(PSSettings& s)
     if (!s.deferredOn) { Note("Needs Lighting > Deferred renderer."); ImGui::BeginDisabled(); }
     if (FeatureBegin("PBRSky - physical sky with sky blend", &s.pbrSkyOn)) { SliderF("Blend with the game's sky", &s.pbrSkyBlend, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("Aurora borealis", &s.auroraOn)) { SliderF("Strength", &s.auroraStrength, 0.f, 1.f); FeatureEnd(); }
-    if (FeatureBegin("NightSky - stars, Milky Way, shooting stars", &s.starsOn))
-    {
-        SliderF("Stars", &s.stars, 0.f, 2.f);
-        SliderF("Milky Way", &s.milkyWay, 0.f, 2.f);
-        SliderF("Shooting stars", &s.shootingStars, 0.f, 2.f);
-        Note("Only on a dark, clear night sky (never over the moon or bright clouds).");
-        FeatureEnd();
-    }
+    // 1.6.21: NightSky stars / Milky Way / shooting stars removed
     if (FeatureBegin("CityGlow - city light on the night sky", &s.cityGlowOn)) { SliderF("Strength", &s.cityGlow, 0.f, 2.f); FeatureEnd(); }
     if (!s.deferredOn) ImGui::EndDisabled();
 }
@@ -752,12 +745,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     if (FeatureBegin("Dithering - banding fix", &s.dither)) { Note("Triangular dither in the final pass (dark gradients, sky)."); FeatureEnd(); }
-    if (FeatureBegin("Vignette", &s.vignette))
-    {
-        SliderDN("Strength", &s.vignetteStrength, 0.f, 1.f);
-        SliderF("Size", &s.vignetteSize, 0.2f, 1.2f);
-        FeatureEnd();
-    }
+    // 1.6.21: the old Vignette is gone - Other Render > 13 Vignette is the only one (no doubled dark edges)
 
     }
     if (page == P_AA) {

@@ -359,7 +359,7 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     if (aaInline) key |= F_AAINLINE; if (wantCA) key |= F_CA; if (wantCAS) key |= F_CAS; if (wantDof) key |= F_DOF; if (wantOutline) key |= F_OUTLINE;
     if (s.cel && s.celAmount > 0.01f) key |= F_CEL; if (wantAuto) key |= F_AUTOEXP; if (wantBloomFx) key |= F_BLOOM; if (wantRays) key |= F_RAYS;
     if (wantFlare) key |= F_FLARE; if (s.lutOn && LUT_Texture() && s.lutAmount > 0.01f) key |= F_LUT; if (wantUnder) key |= F_UNDER; if (s.vhs && s.vhsStrength > 0.01f) key |= F_VHS;
-    if (s.vignette && s.vignetteStrength.v > 0.01f) key |= F_VIGNETTE; if (s.grain && s.grainStrength > 0.01f) key |= F_GRAIN; if (s.dither) key |= F_DITHER;
+    /* 1.6.21: old vignette removed (Other Render > Vignette) */ if (s.grain && s.grainStrength > 0.01f) key |= F_GRAIN; if (s.dither) key |= F_DITHER;
     if (wantGrade) key |= F_GRADE; if (wantGrade && fabsf(s.gamma - 1.f) > 0.01f) key |= F_GAMMA;
     const Prog* PF = GetVariant(key);
     if (!PF) { G.failed = true; return false; }

@@ -7,7 +7,7 @@ void DrawOtherRender()
 {
     psor::Settings& o = psor::Cfg();
     bool m = o.master;
-    if (Check("Other Render (16 effects, fixed order)", &m)) { o.master = m; ++o.gen; }
+    if (Check("Other Render (13 effects, fixed order)", &m)) { o.master = m; ++o.gen; }
     Note("The effects always run in this order, top to bottom, so water and the rain reflection never fight over the same pixels. "
          "They run before the Post Process chain. Tap an effect to open its settings.");
     {
