@@ -6,6 +6,7 @@
 #include "ps_scene.h"
 #include <string>
 #include "ps_log.h"
+#include "ps_wind.h"
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <math.h>
@@ -29,20 +30,20 @@ const int   kMaxCache = 8000;                 // remembered static casters (1.4.
 #define GL_GREATER 0x0204
 #endif
 
-struct PInfo { GLint env = -1; GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1, fog = -1; bool discard = false, srcKnown = false; };
+struct PInfo { GLint env = -1; GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1, fog = -1; bool discard = false, srcKnown = false; int wind = 0; };
 struct Attr  { GLint size = 0, type = 0, norm = 0, stride = 0; uintptr_t ptr = 0; GLuint vbo = 0; };
 struct VAttr { Attr pos, uv; bool ok = false; };
 // 1.4.6: kind = what CEntity::Render said this draw is (PSDrawKind), alphaRef = alpha-test threshold (0 = solid caster),
 //        *Gen = buffer generation at capture time (glBufferData / glBufferSubData / glMapBufferRange / glDeleteBuffers bump it)
 struct Draw  { GLuint ibo = 0, tex = 0; GLenum mode = GL_TRIANGLES; GLsizei count = 0; uintptr_t off = 0; Attr pos, uv; float obj[16]; GLint fbo = 0;
-               int kind = 0; float alphaRef = 0.f; uint32_t vboGen = 0, iboGen = 0, uvGen = 0; int maxIdx = -1; bool cacheable = false; };
+               int kind = 0; float alphaRef = 0.f; int wind = 0; uint32_t vboGen = 0, iboGen = 0, uvGen = 0; int maxIdx = -1; bool cacheable = false; };
 // A shadow caster remembered across frames. The game only draws what is in view, so a building behind you would stop casting into the view the moment you turn.
 // 1.4.6: ONLY static world geometry is remembered (CEntity::Render tagged it as a building / tree and its buffers are not rewritten by the game).
 // LOD stand-ins, objects, vehicles and untagged draws cast only in the capture they were drawn in - they can never leave a ghost behind.
 struct CEntry { Draw d; uint64_t key = 0; double seen = 0; int hits = 0, miss = 0; uint32_t seenCapture = 0; GLint vboSize = 0, iboSize = 0; bool dead = false, temp = false; float dist2 = 0.f; };
 struct FboInfo { GLint id = 0; int n = 0; float cam[3] = {0, 0, 0}; float view[16], proj[16]; bool haveCam = false, haveVP = false; };
 
-struct Prog { GLuint id = 0; GLint uLVP = -1, uObj = -1, uTex = -1, uAlpha = -1, uUvScale = -1; };
+struct Prog { GLuint id = 0; GLint uLVP = -1, uObj = -1, uTex = -1, uAlpha = -1, uUvScale = -1, uWindA = -1, uWindB = -1, uWind = -1; };
 
 // ---- 1.4.3 deferred (screen-space) shadows, the libZyZyGFX64 way: see shaders/fragment/shadow_mask.glsl and ps_scene.h ----
 struct FrameCam { bool ok = false; GLint fbo = 0; float view[16], proj[16], cam[3] = {0, 0, 0}, fog[3] = {0, 0, 0}; bool haveFog = false; };
@@ -203,12 +204,19 @@ PInfo& GetProg(GLuint prog)
         for (GLsizei i = 0; i < n; ++i)
         {
             GLint type = 0, len = 0; glGetShaderiv(sh[i], GL_SHADER_TYPE, &type);
-            if (type != GL_FRAGMENT_SHADER) continue;
+            if (type != GL_FRAGMENT_SHADER && type != GL_VERTEX_SHADER) continue;
             glGetShaderiv(sh[i], GL_SHADER_SOURCE_LENGTH, &len);
             if (len <= 1 || len > (1 << 20)) continue;
             std::string src((size_t)len, '\0'); GLsizei got = 0;
             glGetShaderSource(sh[i], len, &got, &src[0]);
-            if (got > 0) { pi.srcKnown = true; pi.discard = src.find("discard") != std::string::npos; }
+            if (got <= 0) continue;
+            if (type == GL_FRAGMENT_SHADER) { pi.srcKnown = true; pi.discard = src.find("discard") != std::string::npos; continue; }
+            // 1.6.18: which wind sway did common/ps_wind.h add to this vertex shader? The caster pass repeats it.
+            if (src.find("PS_WindA") == std::string::npos) continue;
+            if (src.find("ps_bend = ps_h * ps_h * 0.35") != std::string::npos) pi.wind = 1;          // tree leaves
+            else if (src.find("ps_bend = ps_h * ps_h * 0.22") != std::string::npos) pi.wind = 2;     // rigid trunk
+            else if (src.find("pow(clamp(Position.z * 0.6") != std::string::npos) pi.wind = 3;       // grass / plants
+            else if (src.find("ps_r = clamp(length(Position.xy)") != std::string::npos) pi.wind = 4; // flags / cables
         }
         while (glGetError() != GL_NO_ERROR) {}
     }
@@ -399,7 +407,7 @@ bool UpdateSun()
 int DrawList(const Prog& p, int cascade, const float center[3], float reach, int maxDraws, int& rej, int& fromCache, int& errs)
 {
     GLuint curVbo = 0xffffffffu, curIbo = 0xffffffffu, curTex = 0xffffffffu;
-    bool uvOn = false;
+    bool uvOn = false; int curWind = -1;
     std::unordered_map<GLuint, GLint> iboSize, vboSize;
     int drawn = 0;
     glActiveTexture(GL_TEXTURE0);
@@ -459,6 +467,7 @@ int DrawList(const Prog& p, int cascade, const float center[3], float reach, int
         glUniform1f(p.uAlpha, cut ? d.alphaRef : 0.f);
         glUniform1f(p.uUvScale, uvScale);
         glUniformMatrix4fv(p.uObj, 1, GL_FALSE, d.obj);
+        if (d.wind != curWind) { glUniform1f(p.uWind, (float)d.wind); curWind = d.wind; }
         glDrawElements(d.mode, d.count, GL_UNSIGNED_SHORT, (const void*)d.off);
         ++drawn; if (!fresh) ++fromCache;
         if ((drawn & 255) == 0) { if (glGetError() != GL_NO_ERROR) ++errs; }
@@ -517,6 +526,7 @@ bool DefEnsurePrograms()
         GLuint p = D.caster.id;
         D.caster.uLVP = glGetUniformLocation(p, "uLightVP"); D.caster.uObj = glGetUniformLocation(p, "uObj"); D.caster.uTex = glGetUniformLocation(p, "uTex");
         D.caster.uAlpha = glGetUniformLocation(p, "uAlpha"); D.caster.uUvScale = glGetUniformLocation(p, "uUvScale");
+        D.caster.uWindA = glGetUniformLocation(p, "uWindA"); D.caster.uWindB = glGetUniformLocation(p, "uWindB"); D.caster.uWind = glGetUniformLocation(p, "uWind");
     }
     if (!D.mask.id)
     {
@@ -678,6 +688,11 @@ void DefRenderCascades()
         glViewport(0, 0, res, res);
         glClear(GL_DEPTH_BUFFER_BIT);
         glUniformMatrix4fv(D.caster.uLVP, 1, GL_FALSE, vp);
+        {   // 1.6.18: this frame's wind for the leaves / grass / flags that sway
+            const pswind::State& w = pswind::G();
+            glUniform4f(D.caster.uWindA, w.uA[0].load(), w.uA[1].load(), w.uA[2].load(), w.uA[3].load());
+            glUniform4f(D.caster.uWindB, w.uB[0].load(), w.uB[1].load(), w.uB[2].load(), w.uB[3].load());
+        }
         drawn += DrawList(D.caster, c, G.cam, c == 0 ? R * 1.5f + 60.f : R * 1.5f + 160.f, c == 0 ? 5000 : 6000, rej, fromCache, errs);
         memcpy(D.lvp[c], vp, sizeof(vp)); D.R[c] = R; D.mapReady[c] = true;
     }
@@ -1059,6 +1074,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
         }
     }
     d.alphaRef = alphaRef;
+    d.wind = pi.wind;                                            // 1.6.18: the caster sways like the drawn tree / plant / flag
     d.vboGen = BufGen(d.pos.vbo); d.iboGen = BufGen(d.ibo); d.uvGen = d.uv.vbo ? BufGen(d.uv.vbo) : 0;
     // cache only what cannot move: tagged static buildings / trees whose buffers the game is not refilling
     d.cacheable = (kind == PS_KIND_BUILDING || kind == PS_KIND_TREE) && !BufHot(d.pos.vbo) && !BufHot(d.ibo);

@@ -3,6 +3,7 @@
 #include "ps_lightdir.h"
 #include "ps_replay_guard.h"
 #include "ps_log.h"
+#include "ps_wind.h"
 #include <GLES2/gl2ext.h>
 #include <math.h>
 #include <string.h>
@@ -22,18 +23,18 @@ const int   kMaxCache = 8000;
 #endif
 const float kDepthRange = 220.f;              // half-extent of the light frustum along the sun direction (metres)
 
-struct PInfo { GLint env = -1; GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1; bool discard = false, srcKnown = false; };
+struct PInfo { GLint env = -1; GLint obj = -1, bones = -1, cam = -1, dir = -1, aPos = -1, aUV = -1, view = -1, proj = -1; bool discard = false, srcKnown = false; int wind = 0; };
 struct Attr  { GLint size = 0, type = 0, norm = 0, stride = 0; uintptr_t ptr = 0; GLuint vbo = 0; };
 struct VAttr { Attr pos, uv; bool ok = false; };
 // 1.4.6: alphaRef = alpha-test threshold (0 = solid), *Gen = buffer generation at capture (bumped by the game's glBufferData / SubData / Delete)
 struct Draw  { GLuint ibo = 0, tex = 0; GLenum mode = GL_TRIANGLES; GLsizei count = 0; uintptr_t off = 0; Attr pos, uv; float obj[16]; GLint fbo = 0;
-               float alphaRef = 0.f; uint32_t vboGen = 0, iboGen = 0, uvGen = 0; int maxIdx = -1; bool cacheable = false; };
+               float alphaRef = 0.f; int wind = 0; uint32_t vboGen = 0, iboGen = 0, uvGen = 0; int maxIdx = -1; bool cacheable = false; };
 // A shadow caster remembered across frames. The game only draws what is in view, so a building behind you would stop casting into the view the moment you turn;
 // anything seen at the same place in two capture frames is treated as static and keeps casting while it is out of view.
 struct CEntry { Draw d; uint64_t key = 0; double seen = 0; int hits = 0, miss = 0; uint32_t seenCapture = 0; GLint vboSize = 0, iboSize = 0; bool dead = false, temp = false; float dist2 = 0.f; };
 struct FboInfo { GLint id = 0; int n = 0; float cam[3] = {0, 0, 0}; float view[16], proj[16]; bool haveCam = false, haveVP = false; };
 
-struct Prog { GLuint id = 0; GLint uLVP = -1, uObj = -1, uTex = -1, uAlpha = -1, uUvScale = -1; };
+struct Prog { GLuint id = 0; GLint uLVP = -1, uObj = -1, uTex = -1, uAlpha = -1, uUvScale = -1, uWindA = -1, uWindB = -1, uWind = -1; };
 
 struct ShadowState
 {
@@ -96,14 +97,31 @@ void BufTouch(GLuint id)
 static const char* kRVS =
 "attribute vec3 aPos; attribute vec4 aUV;\n"
 "uniform mat4 uLightVP; uniform mat4 uObj; uniform float uUvScale;\n"
+"uniform vec4 uWindA; uniform vec4 uWindB; uniform float uWind;\n"
 "varying vec2 vUV;\n"
-"void main(){ vUV = aUV.xy * uUvScale; gl_Position = uLightVP * (uObj * vec4(aPos, 1.0)); }\n";
+"void main(){ vUV = aUV.xy * uUvScale; vec4 wp = uObj * vec4(aPos, 1.0);\n"
+// 1.6.18: the same wind sway the game's tree / plant / flag shader got (common/ps_wind.h PatchVertex), so the shadow moves with the leaves
+"  if (uWind > 0.5) {\n"
+"    float t = uWindA.x; float ph = dot(uObj[3].xy, vec2(0.071, 0.113));\n"
+"    float sw = sin(t * 0.9 + ph) * 0.55 + sin(t * 1.7 + ph * 1.3) * 0.3;\n"
+"    float lean = 0.35 + 0.45 * uWindA.w;\n"
+"    float fl = sin(t * 6.3 + dot(aPos, vec3(2.1, 1.7, 2.9))) * 0.6 + sin(t * 9.7 + dot(aPos.yx, vec2(3.3, 2.2))) * 0.4;\n"
+"    float bend; float flex; float h = clamp(aPos.z * 0.08, 0.0, 1.0);\n"
+"    if (uWind < 1.5) { bend = h * h * 0.35; flex = smoothstep(0.45, 2.2, length(aPos.xy)) * clamp(aPos.z * 0.3, 0.0, 1.0); }\n"
+"    else if (uWind < 2.5) { bend = h * h * 0.22; flex = 0.0; }\n"
+"    else if (uWind < 3.5) { bend = pow(clamp(aPos.z * 0.6, 0.0, 1.0), 1.5); flex = bend * 0.6; }\n"
+"    else { float r = clamp(length(aPos.xy) * 0.4, 0.0, 1.0); bend = r * 0.5; flex = r * 1.3; }\n"
+"    vec2 d = (uWindB.xy * (lean + sw) + vec2(-uWindB.y, uWindB.x) * sw * 0.3) * bend * uWindA.y;\n"
+"    wp.xyz += vec3(d, 0.0) + vec3(uWindB.xy * 0.6 + vec2(-uWindB.y, uWindB.x) * 0.4, 0.5) * (fl * flex * uWindA.y * uWindA.z);\n"
+"  }\n"
+"  gl_Position = uLightVP * wp; }\n";
 
 static const char* kRFS =
 "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
 "uniform sampler2D uTex; uniform float uAlpha; varying vec2 vUV;\n"
 "void main(){\n"
-"  if (uAlpha > 0.0) { if (texture2D(uTex, vUV).a < uAlpha) discard; }\n"
+// 1.6.18: -1 mip bias: the shadow map sees a leaf card from far away, so the blurred small mips washed the leaf cut-outs into blobs
+"  if (uAlpha > 0.0) { if (texture2D(uTex, vUV, -1.0).a < uAlpha) discard; }\n"
 "  vec3 enc = fract(gl_FragCoord.z * vec3(1.0, 255.0, 65025.0));\n"
 "  enc -= enc.yzz * vec3(1.0/255.0, 1.0/255.0, 0.0);\n"
 "  gl_FragColor = vec4(enc, 1.0);\n"
@@ -144,6 +162,7 @@ bool EnsureProgram()
     if (!ok) { glDeleteProgram(p); G.failed = true; Note("shadow program link failed"); return false; }
     G.rp.id = p; G.rp.uLVP = glGetUniformLocation(p, "uLightVP"); G.rp.uObj = glGetUniformLocation(p, "uObj");
     G.rp.uTex = glGetUniformLocation(p, "uTex"); G.rp.uAlpha = glGetUniformLocation(p, "uAlpha"); G.rp.uUvScale = glGetUniformLocation(p, "uUvScale");
+    G.rp.uWindA = glGetUniformLocation(p, "uWindA"); G.rp.uWindB = glGetUniformLocation(p, "uWindB"); G.rp.uWind = glGetUniformLocation(p, "uWind");
     return true;
 }
 
@@ -207,12 +226,19 @@ PInfo& GetProg(GLuint prog)
         for (GLsizei i = 0; i < n; ++i)
         {
             GLint type = 0, len = 0; glGetShaderiv(sh[i], GL_SHADER_TYPE, &type);
-            if (type != GL_FRAGMENT_SHADER) continue;
+            if (type != GL_FRAGMENT_SHADER && type != GL_VERTEX_SHADER) continue;
             glGetShaderiv(sh[i], GL_SHADER_SOURCE_LENGTH, &len);
             if (len <= 1 || len > (1 << 20)) continue;
             std::string src((size_t)len, '\0'); GLsizei got = 0;
             glGetShaderSource(sh[i], len, &got, &src[0]);
-            if (got > 0) { pi.srcKnown = true; pi.discard = src.find("discard") != std::string::npos; }
+            if (got <= 0) continue;
+            if (type == GL_FRAGMENT_SHADER) { pi.srcKnown = true; pi.discard = src.find("discard") != std::string::npos; continue; }
+            // 1.6.18: which wind sway did common/ps_wind.h add to this vertex shader? The caster pass repeats it.
+            if (src.find("PS_WindA") == std::string::npos) continue;
+            if (src.find("ps_bend = ps_h * ps_h * 0.35") != std::string::npos) pi.wind = 1;          // tree leaves
+            else if (src.find("ps_bend = ps_h * ps_h * 0.22") != std::string::npos) pi.wind = 2;     // rigid trunk
+            else if (src.find("pow(clamp(Position.z * 0.6") != std::string::npos) pi.wind = 3;       // grass / plants
+            else if (src.find("ps_r = clamp(length(Position.xy)") != std::string::npos) pi.wind = 4; // flags / cables
         }
         while (glGetError() != GL_NO_ERROR) {}
     }
@@ -279,7 +305,7 @@ void Commit()
 // 1.6.15: one caster pass into the bound target (used for the near and the far map)
 int DrawCasters(const float vp[16], float R, int budget, int& rej, int& errs)
 {
-    GLuint curVbo = 0xffffffffu, curIbo = 0xffffffffu, curTex = 0xffffffffu, curUvVbo = 0xffffffffu;
+    GLuint curVbo = 0xffffffffu, curIbo = 0xffffffffu, curTex = 0xffffffffu, curUvVbo = 0xffffffffu; int curWind = -1;
     bool uvOn = false;
     std::unordered_map<GLuint, GLint> iboSize, vboSize;
     const float reach = R * 1.5f + 160.f;                      // objects can be large: generous distance cull
@@ -343,6 +369,7 @@ int DrawCasters(const float vp[16], float R, int budget, int& rej, int& errs)
         glUniform1f(G.rp.uAlpha, alpha);
         glUniform1f(G.rp.uUvScale, uvScale);
         glUniformMatrix4fv(G.rp.uObj, 1, GL_FALSE, d.obj);
+        if (d.wind != curWind) { glUniform1f(G.rp.uWind, (float)d.wind); curWind = d.wind; }
         glDrawElements(d.mode, d.count, GL_UNSIGNED_SHORT, (const void*)d.off);
         ++drawn; if (!fresh) ++fromCache;
         if ((drawn & 255) == 0) { if (glGetError() != GL_NO_ERROR) ++errs; }
@@ -364,6 +391,12 @@ void BeginTarget(GLuint fbo, int res, const float vp[16])
     glUseProgram(G.rp.id);
     glUniformMatrix4fv(G.rp.uLVP, 1, GL_FALSE, vp);
     glUniform1i(G.rp.uTex, 0);
+    {   // 1.6.18: this frame's wind (time, strength, gusts, direction) for the leaves / grass / flags that sway
+        const pswind::State& w = pswind::G();
+        glUniform4f(G.rp.uWindA, w.uA[0].load(), w.uA[1].load(), w.uA[2].load(), w.uA[3].load());
+        glUniform4f(G.rp.uWindB, w.uB[0].load(), w.uB[1].load(), w.uB[2].load(), w.uB[3].load());
+        glUniform1f(G.rp.uWind, 0.f);
+    }
     glActiveTexture(GL_TEXTURE0);
 }
 
@@ -669,6 +702,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
         }
     }
     d.alphaRef = alphaRef;
+    d.wind = pi.wind;                                            // 1.6.18: the caster sways like the drawn tree / plant / flag
     d.vboGen = BufGen(d.pos.vbo); d.iboGen = BufGen(d.ibo); d.uvGen = d.uv.vbo ? BufGen(d.uv.vbo) : 0;
     // 1.4.8: buffers the game refills again and again (immediate-mode: clouds, water, effects, game shadow polygons) never cast -
     // replayed later they hold other geometry = big shadows from nothing

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.18 - shadows follow the real shape and movement of trees, plants and flags
+
+- Tree, palm, grass, bush, flag and cable shadows now sway with the wind. The game's tree and plant shader moves the leaves with the wind, but the shadow pass drew them standing still, so the shadow no longer matched the leaves. The shadow pass now applies the same wind sway (same time, strength, gusts and direction), so leaves, trunks, grass and flags cast a shadow that matches their shape and moves with them. Both 32-bit (2.00) and 64-bit (2.10).
+- 32-bit: leaf and fence cut-outs in the shadow map use a sharper texture level, so far trees keep their leaf shape instead of turning into blobs.
+- Buildings, houses, posts and props still cast from their real meshes (unchanged). Players and vehicles keep Rockstar's original shadows.
+- Reference: Simple Shadows by Dzeko (PC). Its d3d9.dll sets the game's FX quality to Very High (real-time shadows for all peds) and darkens the stencil shadows. Its shapes come from the game's own geometry, which this mod's shadow map already uses.
+
 ## 1.6.17 - player / vehicle shadows no longer flicker
 * **Flickering CJ, ped and car shadows fixed (32-bit)**: Dynamic Shadow draws its shadow maps with the depth test set to "strictly less" (`GL_LESS`). After the pass, it put most of the game's GL state back, but not the depth test, the depth clear value or the face culling. Rockstar's real-time player / car shadows and the ground shadow decals are flat polygons on the ground, drawn at the same depth as the ground with the game's "less or equal" test. The game's render state cache thought "less or equal" was still set and did not set it again, so these shadows failed the depth test on some frames and blinked on and off. The far map is drawn every second frame, which made it worse. The depth function, depth clear value, cull face and front face are now saved and restored like everything else, as the 64-bit build already did.
 * Found by following Rockstar's real-time shadow path in gta-reversed (`CRealTimeShadowManager::Update`, `CShadows::StoreRealTimeShadow` / `RenderStoredShadows`). The game's own fade rules are unchanged: a shadow fades over about 30 frames when its owner stops asking for it (for example while getting into a car).
