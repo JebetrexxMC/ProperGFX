@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.19, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.20, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -16,6 +16,8 @@
 #include "ps_ui.h"
 #include "ps_world.h"
 #include "ps_replay_guard.h"
+#include "ps_otherfx.h"
+#include "ps_otherfx_impl.h"   // 1.6.20 Other Render (one translation unit)
 #include "ps_dynshadow.h"
 #include "ps_compat.h"
 #include "ps_rq.h"
@@ -46,11 +48,12 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.19, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.20, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
 static float* g_pWetRoads = nullptr;
+static float* g_pRain = nullptr;             // 1.6.20 CWeather::Rain
 static float* g_pUnderWater = nullptr;
 static float* g_pVectorToSun = nullptr;    // CVector[16]
 static int*   g_pSunIndex = nullptr;       // CTimeCycle::m_CurrentStoredValue
@@ -77,6 +80,7 @@ static int g_sw = 0, g_sh = 0; static double g_fxAccum = 0.0;
 static pthread_t g_renderThread; static bool g_haveRenderThread = false;
 static void FlushPendingBufferWrites();
 static char g_dir[512] = "";
+static char g_orIniPath[640] = "";   // 1.6.20 files/TyFMCGFX/otherrender.ini
 static char g_iniPath[600] = "";
 static bool g_initDone = false;
 static EGLContext g_ctx = EGL_NO_CONTEXT;
@@ -173,13 +177,69 @@ static void PeriodicLog()
 }
 
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
+// 1.6.20 Other Render: the 16-effect chain (Stars .. Vignette, fixed order) on the scene target, before the Post Process chain
+static void Mat4Mul(const float* a, const float* b, float* o) { for (int c = 0; c < 4; ++c) for (int r = 0; r < 4; ++r) { float x = 0.f; for (int k = 0; k < 4; ++k) x += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = x; } }
+static bool Mat4Inv(const float* m, float* o)
+{
+    float inv[16];
+    inv[0] = m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+    inv[4] = -m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+    inv[8] = m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+    inv[12] = -m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+    inv[1] = -m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+    inv[5] = m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+    inv[9] = -m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+    inv[13] = m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+    inv[2] = m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+    inv[6] = -m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+    inv[10] = m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+    inv[14] = -m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+    inv[3] = -m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+    inv[7] = m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+    inv[11] = -m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+    inv[15] = m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+    float det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    if (!isfinite(det) || fabsf(det) < 1e-12f) return false;
+    det = 1.f / det; for (int i = 0; i < 16; ++i) o[i] = inv[i] * det;
+    return true;
+}
+static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi, GLuint camDepth)
+{
+    if (!g_inGame || !g_cfg.enabled || !psor::Active()) return false;
+    psor::Frame f; f.w = w; f.h = h; f.targetFbo = (unsigned)fb;
+    if (camDepth) { f.depthTex = camDepth; f.depthKind = 2; }
+    float view[16], proj[16], cam[3];
+    if (Shadow_GetCameraVP(view, proj, cam))
+    {
+        float vr[16]; memcpy(vr, view, sizeof(vr)); vr[12] = vr[13] = vr[14] = 0.f;   // rotation only: (world - camera) -> eye
+        Mat4Mul(proj, vr, f.vp);
+        if (Mat4Inv(f.vp, f.ivp))
+        {
+            f.haveCam = true; memcpy(f.cam, cam, sizeof(cam));
+            float fx = -view[2], fy = -view[6], fz = -view[10], l = sqrtf(fx * fx + fy * fy + fz * fz);
+            if (l > 1e-4f && isfinite(l)) { f.fwd[0] = fx / l; f.fwd[1] = fy / l; f.fwd[2] = fz / l; }
+        }
+    }
+    if (g_pVectorToSun && g_pSunIndex) { int idx = *g_pSunIndex; if (idx >= 0 && idx < 16) { const float* p = g_pVectorToSun + idx * 3; if (isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2])) { f.sun[0] = p[0]; f.sun[1] = p[1]; f.sun[2] = p[2]; } } }
+    f.sunX = fi.sunX; f.sunY = fi.sunY; f.sunVis = fi.sunVis; f.time = fi.time; f.dt = fi.dt;
+    f.hours = (g_pClockH && g_pClockM && *g_pClockH < 24 && *g_pClockM < 60) ? (float)*g_pClockH + (float)*g_pClockM / 60.f : 12.f;
+    f.rain = g_pRain ? *g_pRain : 0.f; if (!isfinite(f.rain)) f.rain = 0.f;
+    f.wet = g_pWetRoads ? *g_pWetRoads : 0.f; if (!isfinite(f.wet)) f.wet = 0.f;
+    f.underwater = fi.underwater;
+    const PSLutInfo& li = LUT_Info();
+    if (li.loaded && LUT_Texture()) { f.lutTex = LUT_Texture(); f.lutN = li.n; f.lutTiles = li.tilesPerRow; f.lutW = li.w; f.lutH = li.h; }
+    bool ok = psor::Render(f);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb); glViewport(0, 0, w, h);
+    return ok;
+}
+
 static void OnFrame()
 {
     EGLContext ctx = eglGetCurrentContext();
     if (ctx == EGL_NO_CONTEXT) return;
     if (ctx != g_ctx)
     {
-        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); pswind::ClearPrograms(); }
+        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); psor::ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); pswind::ClearPrograms(); }
         g_ctx = ctx;
         PSGLState::InitCaps();
         g_initDone = false;
@@ -227,6 +287,7 @@ static void OnFrame()
     PS_UpdateLive(g_cfg, nf);
     float wet = g_pWetRoads ? *g_pWetRoads : 0.f;
     World_SetEnabled(g_cfg.enabled);
+    Shadow_SetDepthService(psor::WantsDepth());   // 1.6.20 Other Render
     Shadow_Configure(g_cfg, FX_Stats().adaptiveLevel);
     {   // the game's own sun vector (points TOWARD the sun, world space, z up) - the same vector the sun disc / coronas use
         float sv[3] = { 0.f, 0.f, 1.f }; bool ok = false;
@@ -264,7 +325,9 @@ static void OnFrame()
     {   // 1.6.2: normally the effects already ran inside the frame (OnRqEvent), under the HUD. Swap-time only when the events do not work.
         if (g_inGame && g_fxThisFrame) g_eventFxMiss = 0; else if (g_inGame && g_eventFxMiss < 1000) ++g_eventFxMiss;
         const bool fallback = !g_postHooked || !RQ32_Ready() || g_eventFxMiss > 30;
-        if (fallback && g_inGame && g_cfg.enabled && g_cfg.postFx && !FX_Failed()) { fi.targetFbo = 0; fi.camDepth = Shadow_RenderCameraDepth(w, h); FX_Render(g_cfg, fi); }
+        const bool fxOn = g_cfg.postFx && !FX_Failed();
+        if (fallback && g_inGame && g_cfg.enabled && (fxOn || psor::Active())) { fi.targetFbo = 0; fi.camDepth = Shadow_RenderCameraDepth(w, h); OtherRender(0, w, h, fi, fi.camDepth); if (fxOn) FX_Render(g_cfg, fi); }
+        { static int orTick = 0; if (++orTick >= 60) { orTick = 0; psor::SaveIfChanged(g_orIniPath); } }
         g_fxThisFrame = false; g_sceneThisFrame = false;
     }
 
@@ -391,7 +454,8 @@ static void OnRqEvent(int ev)
     if (g_ctx == EGL_NO_CONTEXT || eglGetCurrentContext() != g_ctx) return;
     if (ev == PSRQ_AFTER_SCENE) { g_sceneThisFrame = true; return; }
     if (ev != PSRQ_POST || !g_sceneThisFrame || g_fxThisFrame) return;          // menus / loading screens: no world this frame
-    if (!(g_inGame && g_cfg.enabled && g_cfg.postFx && !FX_Failed())) return;
+    const bool fxOn = g_cfg.postFx && !FX_Failed();
+    if (!(g_inGame && g_cfg.enabled && (fxOn || psor::Active()))) return;
     PSGLState gs; gs.Save();
     GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
     int w = g_sw, h = g_sh;
@@ -407,7 +471,8 @@ static void OnRqEvent(int ev)
         fi.sunVis = ComputeSun(fi.sunX, fi.sunY);
         fi.camDepth = Shadow_RenderCameraDepth(w, h);
         fi.targetFbo = (unsigned)fb;
-        if (FX_Render(g_cfg, fi)) g_fxThisFrame = true;
+        if (OtherRender(fb, w, h, fi, fi.camDepth)) g_fxThisFrame = true;
+        if (fxOn && FX_Render(g_cfg, fi)) g_fxThisFrame = true;
     }
     gs.Restore();
     World_OnShaderSelected();
@@ -763,6 +828,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         PS_FileLog("AML: libGTASA.so handle %p, SAUtils %s", hGame, GetInterface("SAUtils") ? "found" : "not installed");
     }
     snprintf(g_iniPath, sizeof(g_iniPath), "%s/" PS_INI_NAME, g_dir);
+    snprintf(g_orIniPath, sizeof(g_orIniPath), "%s/otherrender.ini", g_dir); psor::Load(g_orIniPath); psor::SaveIfChanged(g_orIniPath);   // 1.6.20
     if (!PS_LoadSettings(g_cfg, g_iniPath)) { PS_SaveSettings(g_cfg, g_iniPath); PS_FileLog("config: %s not found - created with the defaults", g_iniPath); }
     else PS_SaveSettings(g_cfg, g_iniPath);   // 1.6.5: writes the new [Wind] / [Clouds] / [Log] sections into an older ini
     LogConfig();
@@ -795,6 +861,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     }
 
     SET_TO(g_pWetRoads,    aml->GetSym(hGame, "_ZN8CWeather8WetRoadsE"));
+    SET_TO(g_pRain,        aml->GetSym(hGame, "_ZN8CWeather4RainE"));
     SET_TO(g_pUnderWater,  aml->GetSym(hGame, "_ZN8CWeather14UnderWaternessE"));
     SET_TO(g_pVectorToSun, aml->GetSym(hGame, "_ZN10CTimeCycle13m_VectorToSunE"));
     SET_TO(g_pSunIndex,    aml->GetSym(hGame, "_ZN10CTimeCycle20m_CurrentStoredValueE"));

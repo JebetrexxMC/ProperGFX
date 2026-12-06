@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.19, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.20, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -18,6 +18,8 @@
 #include "ps_ui.h"
 #include "ps_world.h"
 #include "ps_replay_guard.h"
+#include "ps_otherfx.h"
+#include "ps_otherfx_impl.h"   // 1.6.20 Other Render (one translation unit)
 #include "ps_shadow.h"
 #include "ps_scene.h"
 #include "ps_log.h"
@@ -49,7 +51,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.19, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.20, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -94,6 +96,7 @@ static short* g_pWeatherOld = nullptr; static short* g_pWeatherNew = nullptr; st
 
 static PSSettings g_cfg;
 static char g_dir[512] = "";
+static char g_orIniPath[640] = "";   // 1.6.20 files/TyFMCGFX/otherrender.ini
 static char g_iniPath[600] = "";
 static bool g_initDone = false;
 static EGLContext g_ctx = EGL_NO_CONTEXT;
@@ -216,13 +219,40 @@ static void PeriodicLog()
 }
 
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
+// 1.6.20 Other Render: the 16-effect chain (Stars .. Vignette, fixed order) on the scene target, before the Post Process chain
+static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi)
+{
+    if (!g_inGame || !g_cfg.enabled || !psor::Active()) return false;
+    psor::Frame f; f.w = w; f.h = h; f.targetFbo = (unsigned)fb;
+    GLuint dt = 0; int dw = 0, dh = 0;
+    if (Scene_DepthOf(fb, dt, dw, dh) && dt) { f.depthTex = dt; f.depthKind = 1; }
+    PSFrameCam fc;
+    if (Shadow_GetFrameCamera(fc) && fc.ok)
+    {
+        f.haveCam = true; memcpy(f.ivp, fc.ivp, sizeof(f.ivp)); memcpy(f.vp, fc.vp, sizeof(f.vp)); memcpy(f.cam, fc.cam, sizeof(f.cam));
+        float fx = -fc.view[2], fy = -fc.view[6], fz = -fc.view[10], l = sqrtf(fx * fx + fy * fy + fz * fz);
+        if (l > 1e-4f && isfinite(l)) { f.fwd[0] = fx / l; f.fwd[1] = fy / l; f.fwd[2] = fz / l; }
+    }
+    if (g_pVectorToSun && g_pSunIndex) { int idx = *g_pSunIndex; if (idx >= 0 && idx < 16) { const float* p = g_pVectorToSun + idx * 3; if (isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2])) { f.sun[0] = p[0]; f.sun[1] = p[1]; f.sun[2] = p[2]; } } }
+    f.sunX = fi.sunX; f.sunY = fi.sunY; f.sunVis = fi.sunVis; f.time = fi.time; f.dt = fi.dt;
+    f.hours = (g_pClockH && g_pClockM && *g_pClockH < 24 && *g_pClockM < 60) ? (float)*g_pClockH + (float)*g_pClockM / 60.f : 12.f;
+    f.rain = g_pRain ? *g_pRain : 0.f; if (!isfinite(f.rain)) f.rain = 0.f;
+    f.wet = g_pWetRoads ? *g_pWetRoads : 0.f; if (!isfinite(f.wet)) f.wet = 0.f;
+    f.underwater = fi.underwater;
+    const PSLutInfo& li = LUT_Info();
+    if (li.loaded && LUT_Texture()) { f.lutTex = LUT_Texture(); f.lutN = li.n; f.lutTiles = li.tilesPerRow; f.lutW = li.w; f.lutH = li.h; }
+    bool ok = psor::Render(f);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb); glViewport(0, 0, w, h);
+    return ok;
+}
+
 static void OnFrame()
 {
     EGLContext ctx = eglGetCurrentContext();
     if (ctx == EGL_NO_CONTEXT) return;
     if (ctx != g_ctx)
     {
-        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); Scene_ContextLost(); Shadow_ContextLost(); Deferred_ContextLost(); pswind::ClearPrograms(); }
+        if (g_ctx != EGL_NO_CONTEXT) { FX_ContextLost(); psor::ContextLost(); UI_ContextLost(); LUT_ContextLost(); World_ClearProgramCache(); Scene_ContextLost(); Shadow_ContextLost(); Deferred_ContextLost(); pswind::ClearPrograms(); }
         g_ctx = ctx;
         PSGLState::InitCaps();
         g_initDone = false;
@@ -287,7 +317,7 @@ static void OnFrame()
     g_cfg.shadowMethod = 0;                 // 1.4.6: always Deferred (like libZyZGFX64)
     g_sw = w; g_sh = h;
     // 1.5.0: the deferred lighting and the in-frame post effects need the render-queue events + the frame's camera even with shadows off
-    Shadow_SetCameraService(g_cfg.enabled && (Deferred_Wanted(g_cfg) || g_cfg.postFx));
+    Shadow_SetCameraService(g_cfg.enabled && (Deferred_Wanted(g_cfg) || g_cfg.postFx || psor::Active()));   // 1.6.20 + Other Render
     Shadow_Configure(g_cfg, FX_Stats().adaptiveLevel);
     Scene_SetPostWanted((g_cfg.enabled && g_cfg.postFx));
     {   // 1.6.5 [Wind] + [Clouds]: menu changes apply live
@@ -388,9 +418,11 @@ static void OnFrame()
         // (or never reach the post point) the old swap-time path runs - gameplay only, as before.
         if (g_inGame && g_fxThisFrame) g_eventFxMiss = 0; else if (g_inGame && g_eventFxMiss < 1000) ++g_eventFxMiss;
         const bool fallback = !Scene_EventsReady() || g_eventFxMiss > 30;
-        if (fallback && g_inGame && g_cfg.enabled && g_cfg.postFx && !FX_Failed()) { fi.targetFbo = 0; FX_Render(g_cfg, fi); if (Deferred_PostWanted(g_cfg)) Deferred_PostAA(g_cfg, 0, w, h); }
+        const bool fxOn = g_cfg.postFx && !FX_Failed();
+        if (fallback && g_inGame && g_cfg.enabled && (fxOn || psor::Active())) { fi.targetFbo = 0; OtherRender(0, w, h, fi); if (fxOn) { FX_Render(g_cfg, fi); if (Deferred_PostWanted(g_cfg)) Deferred_PostAA(g_cfg, 0, w, h); } }
         g_fxThisFrame = false; g_sceneThisFrame = false;
         PSApi_Tick();
+        { static int orTick = 0; if (++orTick >= 60) { orTick = 0; psor::SaveIfChanged(g_orIniPath); } }
     }
 
     PSUIStatus st; st.deferred = &Deferred_Stats(); st.dir = g_dir; st.fxStatus = FX_Status(); st.gameInfo = PS_GAME_INFO; st.patchedShaders = World_PatchedCount();
@@ -510,8 +542,12 @@ static void RunFrameFx()
     float uw = g_pUnderWater ? *g_pUnderWater : 0.f; fi.underwater = uw < 0.f ? 0.f : (uw > 1.f ? 1.f : uw);
     fi.sunVis = ComputeSun(fi.sunX, fi.sunY);
     fi.targetFbo = (unsigned)fb; fi.cocTex = Deferred_CocTexture();
-    if (FX_Render(g_cfg, fi)) g_fxThisFrame = true;
-    if (Deferred_PostWanted(g_cfg)) Deferred_PostAA(g_cfg, (GLuint)fb, w, h);
+    if (OtherRender(fb, w, h, fi)) g_fxThisFrame = true;
+    if (g_cfg.postFx && !FX_Failed())
+    {
+        if (FX_Render(g_cfg, fi)) g_fxThisFrame = true;
+        if (Deferred_PostWanted(g_cfg)) Deferred_PostAA(g_cfg, (GLuint)fb, w, h);
+    }
 }
 
 // ---------------------------------------------------------------- 1.4.3 deferred shadows (the libZyZyGFX64 way, see ps_scene.h)
@@ -528,7 +564,7 @@ static void OnSceneEvent(int ev, int arg)
         if (g_sceneThisFrame) return;                                   // the world is rendered once per frame; extra RenderScene calls (mirrors) are ignored
         g_sceneThisFrame = true;
         const bool def = g_cfg.enabled && Deferred_Wanted(g_cfg);
-        const bool fxHere = !g_postHooked && g_cfg.enabled && g_cfg.postFx && !FX_Failed();
+        const bool fxHere = !g_postHooked && g_cfg.enabled && ((g_cfg.postFx && !FX_Failed()) || psor::Active());
         if (!Shadow_AfterSceneNeeded() && !def && !fxHere) return;
         PSGLState gs; gs.Save();
         if (Shadow_AfterSceneNeeded()) Shadow_AfterScene();
@@ -541,7 +577,7 @@ static void OnSceneEvent(int ev, int arg)
     if (ev == PS_EV_POST)
     {   // the 3D world + its effects are done, nothing 2D is drawn yet
         if (!g_sceneThisFrame || g_fxThisFrame) return;                // menus / loading screens: no world was rendered this frame
-        if (!(g_cfg.enabled && g_cfg.postFx && !FX_Failed())) return;
+        if (!(g_cfg.enabled && ((g_cfg.postFx && !FX_Failed()) || psor::Active()))) return;
         PSGLState gs; gs.Save();
         RunFrameFx();
         gs.Restore();
@@ -1070,6 +1106,8 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     Scene_SetHandler(OnSceneEvent);
     if (aml->GetSym(hGame, "_ZN12CPostEffects12MobileRenderEv")) { HOOKSYM(CPostEffects_MobileRender, hGame, "_ZN12CPostEffects12MobileRenderEv"); g_postHooked = true; }
     PS_FileLog("post effects: %s", g_postHooked ? "in-frame before CPostEffects::MobileRender (menus / HUD untouched)" : "in-frame after RenderScene (CPostEffects::MobileRender not found)");
+    snprintf(g_orIniPath, sizeof(g_orIniPath), "%s/otherrender.ini", g_dir);   // 1.6.20 Other Render settings
+    psor::Load(g_orIniPath); psor::SaveIfChanged(g_orIniPath);
     PSApi_Init(&g_cfg, g_dir, g_iniPath);
     RegisterInterface("TyFMCGFX", PSApi_Get());
     RegisterInterface("ProperGFX", PSApi_Get());   // 1.5 name, kept only as an alias for mods that already use it (the mod itself is TyFMCGFX)

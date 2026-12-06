@@ -38,6 +38,8 @@ void   Shadow_SetCameraPos(const float p[3]);              // 1.6.8: game camera
 void   Shadow_SetCaptureSource(int src);                       // 1.6.7: 1 = rqDrawIndexed, 2 = glDrawElements (GOT hook, like Real Shadow Sun)
 void   Shadow_RecordDraw(int mode, int count, uintptr_t offset);   // call right AFTER the game issued the draw
 void   Shadow_EndFrame();
+void   Shadow_SetDepthService(bool on);                         // 1.6.20: Other Render also needs the camera depth (OR-ed into the DoF request)
+bool   Shadow_GetCameraVP(float view[16], float proj[16], float cam[3]);   // 1.6.20: this frame's main world camera (after the scene); false = unknown
 GLuint Shadow_RenderCameraDepth(int w, int h);                // 1.6.1: this frame's world draws from the camera -> half-res depth (RG = log depth, B = geometry); 0 = none
 // 1.4.6: the game's alpha-test state (RQ_Command_rqSetAlphaTest statics) and buffer writes seen by the GOT hooks on libGTASA's GL imports
 void   Shadow_SetAlphaTestState(const int* func, const float* ref);

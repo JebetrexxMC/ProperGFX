@@ -1,4 +1,5 @@
 #include "ps_ui.h"
+#include "ps_otherfx.h"   // 1.6.20 (outside the anonymous namespace)
 #include "ps_compat.h"
 #include "ps_sound.h"
 #include "ps_log.h"
@@ -206,8 +207,9 @@ void Note(const char* t) { if (Searching()) return; ImGui::PushStyleColor(ImGuiC
 bool Action(const char* l, const ImVec2& sz = ImVec2(0, 0)) { if (!Vis(l)) return false; return fsui::Button(l, sz); }
 
 // 1.6.0: the old single list is split into Firestorm-style categories (left list); the search box looks through all feature pages
-enum Page { P_GRAPHICS, P_LIGHTING, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE, P_STATUS, P_COUNT };
-const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Post Process", "Anti-aliasing", "Camera", "Artistic", "Interface", "Status" };
+enum Page { P_GRAPHICS, P_LIGHTING, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_OTHER, P_INTERFACE, P_STATUS, P_COUNT };
+const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Post Process", "Anti-aliasing", "Camera", "Artistic", "Other Render", "Interface", "Status" };
+#include "ps_otherfx_ui.h"   // 1.6.20: DrawOtherRender()
 int g_page = 0, g_gfxTab = 0;
 bool g_home = true; int g_navSel = 0; bool g_sndDone = false;   // 1.6.9 trainer navigation (home = page list) / a row already played its sound
 PSSettings g_snapshot; bool g_haveSnapshot = false;    // Cancel = back to the values from when the menu was opened
@@ -515,6 +517,10 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     if (FeatureBegin("VHS", &s.vhs)) { SliderF("Strength", &s.vhsStrength, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("FilmGrain", &s.grain)) { SliderF("Strength", &s.grainStrength, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("ChromaticAberration", &s.chromatic)) { SliderF("Strength", &s.chromaticStrength, 0.f, 1.f); FeatureEnd(); }
+
+    // ---------------------------------------------------------------- 1.6.20 Other Render (16 effects in a fixed order)
+    } if (Page(page, P_OTHER, "OTHER RENDER")) {
+    DrawOtherRender();
 
     // ---------------------------------------------------------------- status & menu
     } if (Page(page, P_STATUS, "STATUS")) {

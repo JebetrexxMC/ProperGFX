@@ -1,4 +1,5 @@
 #include "ps_ui.h"
+#include "ps_otherfx.h"   // 1.6.20 (outside the anonymous namespace)
 #include "ps_sound.h"
 #include "ps_log.h"
 #include "ps_livelog.h"
@@ -208,9 +209,10 @@ void Note(const char* t) { if (Searching()) return; ImGui::PushStyleColor(ImGuiC
 // action button inside a page (also filtered by the search)
 bool Action(const char* l, const ImVec2& sz = ImVec2(0, 0)) { if (!Vis(l)) return false; return fsui::Button(l, sz); }
 
-enum Page { P_GRAPHICS, P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_SHADERS, P_INTERFACE, P_STATUS, P_COUNT };
+enum Page { P_GRAPHICS, P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_SHADERS, P_OTHER, P_INTERFACE, P_STATUS, P_COUNT };
 const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Night Lighting", "Sky", "Shadows", "HDR & Fog", "Water & Rain", "Post Process",
-                                          "Anti-aliasing", "Depth of Field", "Artistic", "GLSL Shaders", "Interface", "Status" };
+                                          "Anti-aliasing", "Depth of Field", "Artistic", "GLSL Shaders", "Other Render", "Interface", "Status" };
+#include "ps_otherfx_ui.h"   // 1.6.20: DrawOtherRender()
 int  g_page = P_GRAPHICS;
 int  g_gfxTab = 0;                 // Graphics page tabs: General / Hardware Settings / Rendering / Post Process / Depth of Field
 int  g_presetSlot = 1;
@@ -870,6 +872,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
              "Uniforms (same as SAShaderL): ShaderFlags, SunVector, Time, GameTimeSeconds, UnderWaterness, RoadsWetness, FarClipDist, EntityModel.");
     }
     }
+    if (page == P_OTHER) { Sep("OTHER RENDER"); DrawOtherRender(); }   // 1.6.20
     if (page == P_INTERFACE) {
     Sep("MENU & FLOATING BUTTON");
     {
@@ -1133,7 +1136,7 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
                     g_kbOpen = kb;
                     if (g_kbOpen) fsui::Keyboard(g_search, sizeof(g_search), &g_kbOpen);
                 }
-                if (Searching()) { static const int order[] = { P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE };
+                if (Searching()) { static const int order[] = { P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_OTHER, P_INTERFACE };
                     ImGui::PushID("search"); DrawHardware(s, st); for (int pg : order) { ImGui::PushID(pg); DrawFeatures(pg, s, st); ImGui::PopID(); } ImGui::PopID(); }
                 else if (home)
                 {

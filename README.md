@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.19 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.20 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,19 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.20 - Other Render: 16 effects in a fixed order
+
+- New menu page "Other Render" (both builds, before Interface). It has 16 effects that always run in this order, top to bottom: Stars, SkyDome (clouds), GodRays, RainSplash (ripples), RainReflection (fake SSR, BETA), Fog, WaterFX (BETA), VehicleLights (road splash), MXAO, SSGI, BloomDOF, MotionBlur, LUT, Finish (CA, sharpen, colour gradient, contrast adaptive), Tonemap, Vignette.
+- The order is fixed in code and cannot be changed, so water and the rain reflection never fight over the same pixels. The chain runs on the 3D scene before the existing Post Process chain and under the HUD.
+- Tap an effect to open its settings below it (scroll down for more). Each effect has its own on/off box, sliders and a Reset button. Stars has brightness, size, how many, twinkle, grid and dark-sky limit. SkyDome has opacity, coverage, edge contrast, size, high clouds, wind speed, horizon fade, brightness, dark underside, silver lining and rain cover / darkness.
+- RainSplash and RainReflection turn on by themselves when it rains (CWeather::Rain and the wet-road amount) and fade out when the roads dry. Nothing is drawn in dry weather.
+- GodRays start from the real sun position, come only from open sky (buildings and trees block them) and fade out when the sun is low or below the horizon.
+- On by default: Stars, SkyDome, GodRays, RainSplash, RainReflection, Fog, VehicleLights, Finish, Vignette. Off by default (heavier or a matter of taste): WaterFX, MXAO, SSGI, BloomDOF, MotionBlur, LUT, Tonemap.
+- Settings are saved to files/TyFMCGFX/otherrender.ini ([OtherRender] Enabled, then one section per effect).
+- 64-bit (2.10) reads the real scene depth. 32-bit (2.00) uses the mod's half-res camera depth pass, which now also runs when an Other Render effect needs it.
+- Reference: the OOS Zonka Shaders V2 Update package was studied for the effect list, order, settings and the game data each effect reacts to. Its EULA forbids redistribution and reverse engineering, so no Zonka shader code, textures or binaries are included. Every effect is our own GLSL ES 1.00 written from scratch. See docs/RESEARCH_ZonkaV2.md.
+- Not tested on a device yet. All 159 shader variants were compiled with the Khronos GLSL ES 1.00 validator.
 
 ## 1.6.19
 

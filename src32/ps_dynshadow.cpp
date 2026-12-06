@@ -62,7 +62,7 @@ struct ShadowState
     // GPU objects
     Prog rp; GLuint fbo = 0, colorTex = 0, depthRb = 0; int res = 0;
     // 1.6.1 camera depth pass for the real depth of field (GLES2 has no readable scene depth)
-    bool depthWanted = false, shadowFrame = false, depthFailed = false;
+    bool depthWanted = false, shadowFrame = false, depthFailed = false, depthService = false;
     GLuint camProg = 0, camFbo = 0, camTex = 0, camRb = 0; int camW = 0, camH = 0; GLint cuView = -1, cuProj = -1, cuObj = -1, cuTex = -1, cuAlpha = -1, cuUv = -1;
     // result for the receivers
     bool ready = false; float lvp[16] = {0}; float biasNorm = 0.f, texel = 0.f, fade = 0.f;
@@ -585,7 +585,7 @@ void Shadow_Configure(const PSSettings& s, int level)
 {
     G.s = s; G.level = level;
     G.enabled = s.enabled && s.shadows && !G.failed && !G.noHighp;     // 1.6.9: adaptive quality never pauses Shadow (level 3 froze it at night -> no shadows at sunrise)
-    G.depthWanted = s.enabled && s.postFx && s.tiltShift && s.dofMode == 2 && s.tiltStrength > 0.01f && level < 3 && !G.depthFailed;
+    G.depthWanted = ((s.enabled && s.postFx && s.tiltShift && s.dofMode == 2 && s.tiltStrength > 0.01f && level < 3) || (s.enabled && G.depthService)) && !G.depthFailed;
     G.stats.enabled = G.enabled;
 }
 
@@ -819,6 +819,22 @@ static bool EnsureCamDepth(int w, int h)
     return true;
 }
 
+void Shadow_SetDepthService(bool on) { G.depthService = on; }
+bool Shadow_GetCameraVP(float view[16], float proj[16], float cam[3])
+{
+    const FboInfo* main = nullptr;
+    for (const FboInfo& f : G.fbos) if (!main || f.n > main->n) main = &f;
+    if (!main || !main->haveVP) return false;
+    memcpy(view, main->view, 16 * sizeof(float)); memcpy(proj, main->proj, 16 * sizeof(float));
+    if (main->haveCam) { cam[0] = main->cam[0]; cam[1] = main->cam[1]; cam[2] = main->cam[2]; }
+    else
+    {   // camera = -R^T t (view is world -> eye, column-major)
+        const float* v = main->view;
+        for (int i = 0; i < 3; ++i) cam[i] = -(v[i * 4 + 0] * v[12] + v[i * 4 + 1] * v[13] + v[i * 4 + 2] * v[14]);
+    }
+    for (int i = 0; i < 16; ++i) if (!isfinite(view[i]) || !isfinite(proj[i])) return false;
+    return true;
+}
 GLuint Shadow_RenderCameraDepth(int w, int h)
 {
     G.stats.depthDraws = 0;             // 1.6.5: no pass this frame = 0 (the DoF checks it before it blurs anything)
