@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.23, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.24, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -48,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.23, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.24, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -226,8 +226,6 @@ static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi, GLuint ca
     f.rain = g_pRain ? *g_pRain : 0.f; if (!isfinite(f.rain)) f.rain = 0.f;
     f.wet = g_pWetRoads ? *g_pWetRoads : 0.f; if (!isfinite(f.wet)) f.wet = 0.f;
     f.underwater = fi.underwater;
-    const PSLutInfo& li = LUT_Info();
-    if (li.loaded && LUT_Texture()) { f.lutTex = LUT_Texture(); f.lutN = li.n; f.lutTiles = li.tilesPerRow; f.lutW = li.w; f.lutH = li.h; }
     bool ok = psor::Render(f);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb); glViewport(0, 0, w, h);
     return ok;
@@ -506,7 +504,7 @@ DECL_HOOKv(CEntity_Render, void* self)
 {
     int kind = 0;
     if (self && g_entityDepth == 0 && *(void* const*)((const char*)self + 0x18))
-    { const unsigned t = (unsigned)(*(const unsigned char*)((const char*)self + 0x36)) & 7u; if (t == 2 || t == 3) kind = (int)t; }
+    { const unsigned t = (unsigned)(*(const unsigned char*)((const char*)self + 0x36)) & 7u; if (t == 2 || t == 3 || ((t == 1 || t == 4) && g_cfg.shadows && g_cfg.shadowCastMore)) kind = (int)t; }   // 1.6.24: buildings / objects too (More casters)
     const bool tag = kind && RQ32_Ready() && RQ32_Stats().threaded && RQ32_Post(PSRQ_TAG | kind);
     ++g_entityDepth;
     CEntity_Render(self);

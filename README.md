@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.23 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.24 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,16 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.24
+
+- Fixed the white dots on far or streaming objects. The 2x detail-texture relief kept brightening distant textures (house windows, LOD buildings) until fog hid it. It flickered as small white specks. The relief now fades out between 12 and 35 m, and its brightening is capped at 1.25x (was 1.45x). Both builds.
+- More shadow casters (Shadows > "More casters", ini `CastMore`, on by default). The entity type is read from CEntity in game memory (building / object). With it:
+  - shiny world models drawn with the reflection shader (metal bins, glass towers, poles, signs) now cast. Before, they were rejected as if they were cars;
+  - blended world models and props without an alpha test (fences, signs, bins, see-through parts) now cast through a 0.5 alpha cut, so clear glass still does not cast.
+  - 32-bit: CEntity::Render now also tags buildings and objects (2.00 armv7, +0x36 type) when this option is on.
+- Removed the LUT effect from the chain ported from the OOS reference ("LUT strength (late in the chain)"). The mod's own LUT under Post Process is unchanged. Chain left: RainSplash, RainReflection, WaterFX, VehicleLights, MXAO, SSGI, BloomDOF, MotionBlur, Finish, Vignette (111 shader variants validated).
+- Not tested on a device.
 
 ## 1.6.23 - Fog and Tonemap removed from the chain
 

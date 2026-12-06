@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.23"
+#define PS_VERSION     "1.6.24"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -139,6 +139,7 @@ struct PSSettings
                                       //   Rockstar's own (thin, pixelated, flickering) ped shadow is switched off; 0 = Rockstar's ped shadow
     bool  fxVeryHigh = false;         // 1.6.19 [Shadow] FxQualityVeryHigh: the game's FX quality is held at Very High (like Simple Shadows by
                                       //   Dzeko): Rockstar's real-time shadow for every ped, not only the player (used with PedShadows = 0)
+    bool  shadowCastMore = true;      // 1.6.24 [Shadow] CastMore: shiny (reflection-shader) and blended world models / props cast too - kind read from the entity in game memory
     bool  shadowCastVehicles = false; // 1.6.9 [Shadow] CastVehicles: vehicles also cast into the shadow map (off: the game's own car shadow is used)
     bool  shadowGuard  = true;       // crash guard: shadows switch themselves off after a launch that did not survive
     bool  shadowRetry  = false;      // runtime only (menu button): clear the crash guard

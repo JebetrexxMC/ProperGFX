@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.23, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.24, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -51,7 +51,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.23, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.24, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -239,8 +239,6 @@ static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi)
     f.rain = g_pRain ? *g_pRain : 0.f; if (!isfinite(f.rain)) f.rain = 0.f;
     f.wet = g_pWetRoads ? *g_pWetRoads : 0.f; if (!isfinite(f.wet)) f.wet = 0.f;
     f.underwater = fi.underwater;
-    const PSLutInfo& li = LUT_Info();
-    if (li.loaded && LUT_Texture()) { f.lutTex = LUT_Texture(); f.lutN = li.n; f.lutTiles = li.tilesPerRow; f.lutW = li.w; f.lutH = li.h; }
     bool ok = psor::Render(f);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb); glViewport(0, 0, w, h);
     return ok;

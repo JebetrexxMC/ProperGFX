@@ -1021,7 +1021,8 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     if (pi.bones >= 0 && pi.obj >= 0 && pi.aPos >= 0 && G.s.pedShadows == 1) { RecordPed((GLuint)prog, pi, mode, count, off, fb); return; }   // 1.6.19
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
     // 1.6.9: peds (skinned) and vehicles keep Rockstar's own shadow (turned toward the sun by SunShadows); Shadow casts the world.
-    if (pi.env >= 0 && !G.s.shadowCastVehicles) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    const bool worldModel = G.s.shadowCastMore && (kind == PS_KIND_BUILDING || kind == PS_KIND_TREE || kind == PS_KIND_DYNAMIC);   // 1.6.24: tagged from CEntity in memory
+    if (pi.env >= 0 && !G.s.shadowCastVehicles && !worldModel) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome, particles etc. do not write depth
     // alpha test: the game's own state (RQ_Command_rqSetAlphaTest statics: GL_GREATER / NOTEQUAL / GEQUAL with a 0..1 reference) or a
@@ -1033,7 +1034,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     float alphaRef = 0.f;
     if (blend)
     {
-        if (!(at || pi.discard || (!G.atFunc && !pi.srcKnown))) { ++G.stats.rejected; ++G.stats.rejBlend; return; }     // translucent without a cut-out: glass, water, effects
+        if (!(at || pi.discard || (!G.atFunc && !pi.srcKnown) || worldModel)) { ++G.stats.rejected; ++G.stats.rejBlend; return; }     // translucent without a cut-out: glass, water, effects
         if (kind == PS_KIND_NONE) { ++G.stats.rejected; ++G.stats.rejBlend; return; }                                    // blended + not an object: an effect
         alphaRef = fmaxf(at ? ref : 0.f, 0.5f);                                                                          // half-transparent glass does not cast
     }

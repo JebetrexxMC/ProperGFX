@@ -76,8 +76,6 @@ const Param kParams[] = {
     { "Samples",      "Samples",                         4.f,   16.f,  8.f,   S(22,1), PT_INT },
     { "MaxBlur",      "Maximum blur length",             0.005f,0.25f, 0.06f, S(22,2), PT_FLOAT },
     { "Protect",      "Keep sharp: closer than (m)",     0.f,   20.f,  4.f,   S(22,3), PT_FLOAT },
-    // 9 LUT (P23)
-    { "Intensity",    "LUT intensity (the LUT picked under Post Process > LUT)", 0.f, 1.f, 1.0f, S(23,0), PT_FLOAT },
     // 10 Finish (P24, P25)
     { "CA",           "Chromatic aberration",            0.f,   0.2f,  0.0f,  S(24,0), PT_FLOAT },
     { "Sharpen",      "Sharpen",                         0.f,   1.5f,  0.3f,  S(24,1), PT_FLOAT },
@@ -105,9 +103,8 @@ const EffectInfo kEffects[E_COUNT] = {
     { "SSGI",           "SSGI - bounce light",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 33, 4 },
     { "BloomDOF",       "BloomDOF - bloom & far blur",         "Glow around bright light, and an optional far blur.", false, 37, 12 },
     { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 49, 4 },
-    { "LUT",            "LUT strength (late in the chain)",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 53, 1 },
-    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 54, 8 },
-    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 62, 4 },
+    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 53, 8 },
+    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 61, 4 },
 };
 
 namespace {
@@ -193,7 +190,7 @@ bool WantsDepth()
 {
     EnsureDefaults();
     if (!g_s.master) return false;
-    for (int e = 0; e <= E_MOTION; ++e) if (g_s.on[e]) return true;   // 1..9 use the depth / camera (LUT .. Vignette don't)
+    for (int e = 0; e <= E_MOTION; ++e) if (g_s.on[e]) return true;   // 1..9 use the depth / camera (Finish / Vignette don't)
     return false;
 }
 const Stats& GetStats() { return g_st; }
@@ -213,7 +210,6 @@ const char* kHead =
 "uniform sampler2D uDepth;\n"     // unit 1
 "uniform sampler2D uAux;\n"       // unit 2: AO+GI / bloom
 "uniform sampler2D uAux2;\n"      // unit 3: DOF blur
-"uniform sampler2D uLut;\n"       // unit 4
 "uniform vec4 uRes;\n"            // w, h, 1/w, 1/h of the target
 "uniform mat4 uIVP; uniform mat4 uVP; uniform mat4 uPVP;\n"
 "uniform vec4 uCam;\n"            // camera world xyz, w time (s)
@@ -223,7 +219,6 @@ const char* kHead =
 "uniform vec4 uEnv;\n"            // rain, wetness, underwater, dt
 "uniform vec4 uSkyH; uniform vec4 uSkyZ;\n"   // horizon / zenith sky colour (CPU estimate), w = fog colour mix
 "uniform vec4 uDC;\n"             // camera moved since last frame (xyz), w motion valid
-"uniform vec4 uLutP;\n"
 "uniform vec4 uDir;\n"            // blur direction / misc per pass
 "uniform vec4 uP[28];\n"
 "float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
@@ -393,14 +388,6 @@ const char* kBody =
 "#endif\n"
 // ---------------------------------------------------------------- 11 .. 16 on the whole picture (full res)
 "#ifdef P_FINAL\n"
-"#ifdef F_LUT\n"
-"vec3 applyLut(vec3 c){ vec3 cc = clamp(c, 0.0, 1.0); float n = uLutP.x; float tpr = uLutP.y;\n"
-"  float b = cc.b * (n - 1.0); float s0 = floor(b); float s1 = min(s0 + 1.0, n - 1.0); float f = b - s0;\n"
-"  vec2 inT = vec2(cc.r * (n - 1.0) + 0.5, cc.g * (n - 1.0) + 0.5);\n"
-"  float r0 = floor((s0 + 0.5) / tpr); float r1 = floor((s1 + 0.5) / tpr);\n"
-"  vec2 t0 = vec2(s0 - r0 * tpr, r0) * n; vec2 t1 = vec2(s1 - r1 * tpr, r1) * n;\n"
-"  return mix(texture2D(uLut, (t0 + inT) * uLutP.zw).rgb, texture2D(uLut, (t1 + inT) * uLutP.zw).rgb, f); }\n"
-"#endif\n"
 "void main(){\n"
 "  vec2 uv = vUV; vec3 c = texture2D(uTex, uv).rgb; vec3 p; bool g = geo(uv, p); float dist = g ? length(p) : 5000.0;\n"
 "#ifdef F_DOF\n"
@@ -420,9 +407,6 @@ const char* kBody =
 "#endif\n"
 "#ifdef F_BLOOM\n"
 "  c += texture2D(uAux, uv).rgb * uP[19].y;\n"   // bloom after the blurs (it is the glow on the light)
-"#endif\n"
-"#ifdef F_LUT\n"
-"  c = mix(c, applyLut(c), uP[23].x);\n"
 "#endif\n"
 "#ifdef F_FINISH\n"
 "  { if (uP[24].x > 0.0) { vec2 dc = (uv - 0.5) * uP[24].x * 0.06; vec3 b0 = texture2D(uTex, uv).rgb; c.r += texture2D(uTex, uv + dc).r - b0.r; c.b += texture2D(uTex, uv - dc).b - b0.b; }\n"
@@ -530,7 +514,7 @@ void SkyColours(const Frame& f, float night, float h[3], float z[3])
 void Common(Prog& P, const Frame& f, const RT* tgt, float night, const float skyH[3], const float skyZ[3], bool motion)
 {
     glUseProgram(P.id);
-    glUniform1i(P.u("uTex"), 0); glUniform1i(P.u("uDepth"), 1); glUniform1i(P.u("uAux"), 2); glUniform1i(P.u("uAux2"), 3); glUniform1i(P.u("uLut"), 4);
+    glUniform1i(P.u("uTex"), 0); glUniform1i(P.u("uDepth"), 1); glUniform1i(P.u("uAux"), 2); glUniform1i(P.u("uAux2"), 3);
     const float w = tgt ? (float)tgt->w : (float)f.w, h = tgt ? (float)tgt->h : (float)f.h;
     glUniform4f(P.u("uRes"), w, h, 1.f / w, 1.f / h);
     glUniformMatrix4fv(P.u("uIVP"), 1, GL_FALSE, f.ivp);
@@ -544,7 +528,6 @@ void Common(Prog& P, const Frame& f, const RT* tgt, float night, const float sky
     glUniform4f(P.u("uSkyH"), skyH[0], skyH[1], skyH[2], 0.f);
     glUniform4f(P.u("uSkyZ"), skyZ[0], skyZ[1], skyZ[2], 0.f);
     glUniform4f(P.u("uDC"), f.cam[0] - S.prevCam[0], f.cam[1] - S.prevCam[1], f.cam[2] - S.prevCam[2], motion ? 1.f : 0.f);
-    glUniform4f(P.u("uLutP"), (float)(f.lutN > 1 ? f.lutN : 16), (float)(f.lutTiles > 0 ? f.lutTiles : 16), f.lutW > 0 ? 1.f / f.lutW : 1.f / 256.f, f.lutH > 0 ? 1.f / f.lutH : 1.f / 16.f);
     glUniform4fv(P.u("uP"), 28, g_s.v);
 }
 
@@ -574,9 +557,8 @@ bool Render(const Frame& f)
     const bool bloom  = On(E_BLOOMDOF) && V(19 * 4 + 0) > 0.5f && V(19 * 4 + 1) > 0.01f;
     const bool dof    = depth && On(E_BLOOMDOF) && V(20 * 4 + 2) > 0.5f && V(20 * 4 + 3) > 0.01f;
     const bool motion = depth && On(E_MOTION) && S.havePrev && V(22 * 4 + 0) > 0.01f;
-    const bool lut    = On(E_LUT) && f.lutTex && V(23 * 4) > 0.01f;
     const bool fin    = On(E_FINISH), vig = On(E_VIGNETTE) && V(27 * 4) > 0.01f;
-    const bool final_ = bloom || dof || motion || lut || fin || vig;
+    const bool final_ = bloom || dof || motion || fin || vig;
     if (!surf && !final_)
     {
         snprintf(g_st.status, sizeof(g_st.status), depth ? "on - nothing to draw this frame (night / rain / sun dependent effects)" : "on - waiting for the scene depth / camera");
@@ -603,7 +585,7 @@ bool Render(const Frame& f)
     if (!S.dummy) { glGenTextures(1, &S.dummy); Tex(0, S.dummy); const unsigned char z[4] = {0, 0, 0, 0}; glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, z); }
     glBindFramebuffer(GL_FRAMEBUFFER, f.targetFbo);
     Tex(0, S.scene); glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
-    Tex(1, depth ? f.depthTex : S.dummy); Tex(2, S.dummy); Tex(3, S.dummy); Tex(4, f.lutTex ? f.lutTex : S.dummy);
+    Tex(1, depth ? f.depthTex : S.dummy); Tex(2, S.dummy); Tex(3, S.dummy);
 
     char dk[48]; snprintf(dk, sizeof(dk), "#define DK %d\n", depth ? f.depthKind : 0);
     // count the full-res passes so the last one writes straight into the game's target
@@ -676,11 +658,11 @@ bool Render(const Frame& f)
     if (final_)
     {
         std::string d = std::string(dk) + "#define P_FINAL\n";
-        if (bloom) d += "#define F_BLOOM\n"; if (dof) d += "#define F_DOF\n"; if (motion) d += "#define F_MOTION\n"; if (lut) d += "#define F_LUT\n";
+        if (bloom) d += "#define F_BLOOM\n"; if (dof) d += "#define F_DOF\n"; if (motion) d += "#define F_MOTION\n";
         if (fin) d += "#define F_FINISH\n"; if (vig) d += "#define F_VIGNETTE\n";
         Prog* P = Get(d); if (!P) return fail("final shader failed");
         const RT* t = fullTarget(); if (t == (const RT*)-1) return fail("render target failed");
-        Common(*P, f, t, night, skyH, skyZ, motion); Tex(0, cur); Tex(2, bloomTex); Tex(3, dofTex); Tex(4, f.lutTex ? f.lutTex : S.dummy); Draw();
+        Common(*P, f, t, night, skyH, skyZ, motion); Tex(0, cur); Tex(2, bloomTex); Tex(3, dofTex); Draw();
     }
     if (f.haveCam) { memcpy(S.prevVP, f.vp, sizeof(S.prevVP)); memcpy(S.prevCam, f.cam, sizeof(S.prevCam)); S.havePrev = true; }
     glActiveTexture(GL_TEXTURE0);

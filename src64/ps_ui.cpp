@@ -535,6 +535,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Strength", &s.shadowStrength, 0.f, 1.f);
         { static const char* res[] = { "512", "1024", "2048" }; Combo("Resolution", &s.shadowRes, res, 3); }
         SliderF("Distance (m)", &s.shadowDist, 25.f, 160.f, "%.0f");
+        Check("More casters (shiny / see-through models and props)", &s.shadowCastMore);
         Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
         { bool m = s.pedShadows == 1; if (Check("Peds / player cast their real shape (off = Rockstar's ped shadow)", &m)) { s.pedShadows = m ? 1 : 0; g_dirty = true; } }
         Check("Game FX quality Very High (Rockstar shadow for every ped, like Simple Shadows Dzeko)", &s.fxVeryHigh);
@@ -747,7 +748,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     if (FeatureBegin("Dithering - banding fix", &s.dither)) { Note("Triangular dither in the final pass (dark gradients, sky)."); FeatureEnd(); }
-    DrawORGroup("BLOOM, MOTION BLUR & FINISH", { psor::E_BLOOMDOF, psor::E_MOTION, psor::E_LUT, psor::E_FINISH, psor::E_VIGNETTE });   // 1.6.22 (the only vignette)
+    DrawORGroup("BLOOM, MOTION BLUR & FINISH", { psor::E_BLOOMDOF, psor::E_MOTION, psor::E_FINISH, psor::E_VIGNETTE });   // 1.6.22 (the only vignette)
 
     }
     if (page == P_AA) {

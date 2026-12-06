@@ -4,7 +4,7 @@
 // the rain reflection can never fight over the same pixels (the reason for the order - see docs/RESEARCH_ZonkaV2.md):
 //    1 RainSplash (ripples, automatic in rain)   2 RainReflection (fake SSR, beta)   3 WaterFX (beta)
 //    4 VehicleLights (road light + splash)       5 MXAO   6 SSGI   7 BloomDOF   8 MotionBlur
-//    9 LUT   10 Finish (CA, sharpen, colour, adaptive contrast)   11 Vignette (the only vignette)
+//    9 Finish (CA, sharpen, colour, adaptive contrast)   10 Vignette (the only vignette)
 // 1.6.23: Fog and Tonemap were removed (the mod's own HorizonFog / SimulateHDR tone mapping already do that).
 // 1.6.21: Stars, SkyDome and GodRays were removed (they looked like a flat fake sky in front of the game's own clouds).
 //
@@ -17,7 +17,7 @@
 namespace psor {
 
 enum Effect { E_RAINSPLASH, E_RAINREFL, E_WATER, E_VLIGHTS,
-              E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_LUT, E_FINISH, E_VIGNETTE, E_COUNT };
+              E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_FINISH, E_VIGNETTE, E_COUNT };
 
 enum ParamType { PT_FLOAT, PT_INT, PT_BOOL };
 struct Param  { const char* key; const char* label; float mn, mx, def; int slot; int type; };
@@ -49,7 +49,6 @@ struct Frame
     float    sunX = 0.5f, sunY = 0.5f, sunVis = 0.f;
     float    time = 0.f, dt = 0.016f, hours = 12.f;
     float    rain = 0.f, wet = 0.f, underwater = 0.f;
-    unsigned lutTex = 0; int lutN = 0, lutTiles = 0, lutW = 0, lutH = 0;
 };
 
 struct Stats { int passes = 0; bool ok = false; int variants = 0; char status[128] = ""; float ms = 0.f; };

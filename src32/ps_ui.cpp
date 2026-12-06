@@ -310,6 +310,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         { int r = s.shadowFarRes; static const char* rn[] = { "512", "1024", "2048" }; if (Combo("Far map size", &r, rn, 3)) { s.shadowFarRes = r; g_dirty = true; } }
         { int c = s.shadowFarCasters < 200 ? 200 : s.shadowFarCasters; if (ImGui::SliderInt("Far casters (lower = faster)", &c, 200, 5000)) { s.shadowFarCasters = c; g_dirty = true; } }
         SliderF("Shadow on sides facing away from the sun", &s.shadowBackface, 0.f, 1.f);
+        Check("More casters (shiny / see-through models and props)", &s.shadowCastMore);
         Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
         { bool m = s.pedShadows == 1; if (Check("Peds / player cast their real shape (off = Rockstar's ped shadow)", &m)) { s.pedShadows = m ? 1 : 0; g_dirty = true; } }
         Check("Game FX quality Very High (Rockstar shadow for every ped, like Simple Shadows Dzeko)", &s.fxVeryHigh);
@@ -467,7 +468,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     if (FeatureBegin("Dithering - banding fix", &s.dither)) { Note("Triangular dither in the final pass (dark gradients, sky)."); FeatureEnd(); }
-    DrawORGroup("BLOOM, MOTION BLUR & FINISH", { psor::E_BLOOMDOF, psor::E_MOTION, psor::E_LUT, psor::E_FINISH, psor::E_VIGNETTE });   // 1.6.22 (the only vignette)
+    DrawORGroup("BLOOM, MOTION BLUR & FINISH", { psor::E_BLOOMDOF, psor::E_MOTION, psor::E_FINISH, psor::E_VIGNETTE });   // 1.6.22 (the only vignette)
 
     // ---------------------------------------------------------------- anti-aliasing & sharpen
     } if (Page(page, P_AA, "ANTI-ALIASING & SHARPEN")) {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.24
+
+- Fixed the white dots on far or streaming objects. The 2x detail-texture relief kept brightening distant textures (house windows, LOD buildings) until fog hid it. It flickered as small white specks. The relief now fades out between 12 and 35 m, and its brightening is capped at 1.25x (was 1.45x). Both builds.
+- More shadow casters (Shadows > "More casters", ini `CastMore`, on by default). The entity type is read from CEntity in game memory (building / object). With it:
+  - shiny world models drawn with the reflection shader (metal bins, glass towers, poles, signs) now cast. Before, they were rejected as if they were cars;
+  - blended world models and props without an alpha test (fences, signs, bins, see-through parts) now cast through a 0.5 alpha cut, so clear glass still does not cast.
+  - 32-bit: CEntity::Render now also tags buildings and objects (2.00 armv7, +0x36 type) when this option is on.
+- Removed the LUT effect from the chain ported from the OOS reference ("LUT strength (late in the chain)"). The mod's own LUT under Post Process is unchanged. Chain left: RainSplash, RainReflection, WaterFX, VehicleLights, MXAO, SSGI, BloomDOF, MotionBlur, Finish, Vignette (111 shader variants validated).
+- Not tested on a device.
+
 ## 1.6.23 - Fog and Tonemap removed from the chain
 
 - Removed the added Fog and Tonemap effects. The mod already has its own fog (HorizonFog, and VolumetricFog on 64-bit) and its own tone mapping (SimulateHDR), so these were duplicates. Those original effects are unchanged.

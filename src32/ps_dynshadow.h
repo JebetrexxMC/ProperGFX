@@ -47,7 +47,7 @@ void   Shadow_SetBufferTracking(bool on);
 void   Shadow_OnBufferWrite(GLenum target);
 void   Shadow_OnBufferDelete(GLsizei n, const GLuint* ids);                                      // at swap: replays the capture (GL state must be saved by the caller)
 // 1.6.15: kind of the entity whose draws follow (render thread, from the CEntity::Render tag events): 0 none / world, 2 vehicle, 3 ped
-enum { PS_SKIND_NONE = 0, PS_SKIND_VEHICLE = 2, PS_SKIND_PED = 3 };
+enum { PS_SKIND_NONE = 0, PS_SKIND_BUILDING = 1, PS_SKIND_VEHICLE = 2, PS_SKIND_PED = 3, PS_SKIND_OBJECT = 4 };
 void   Shadow_SetDrawKind(int kind);
 void   Shadow_Uniforms(float lightVP[16], float params[4]);    // values for the object shaders (zero = shadows off)
 GLuint Shadow_Texture();

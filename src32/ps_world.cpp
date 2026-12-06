@@ -215,8 +215,8 @@ bool World_PatchPixelSource(unsigned flags, const char* src, std::string& out, b
             "mediump float ps_l0 = dot(diffuseColor.xyz, vec3(0.299, 0.587, 0.114));\n"
             "mediump float ps_l1 = dot(texture2D(Diffuse, ps_du).xyz, vec3(0.299, 0.587, 0.114));\n"
             "mediump float ps_l2 = dot(texture2D(Diffuse, ps_du + vec2(0.0035)).xyz, vec3(0.299, 0.587, 0.114));\n"
-            "mediump float ps_dk = (1.0 - clamp(Out_FogAmt * 2.5, 0.0, 1.0)) * smoothstep(0.93, 1.0, diffuseColor.a)" + std::string(out.find("Out_Color") != std::string::npos ? " * smoothstep(0.93, 1.0, Out_Color.a)" : "") + ";\n"
-            "fcolor.xyz *= clamp(1.0 + ((ps_l1 - ps_l0) * PS_C.x * 0.8 + (ps_l1 - ps_l2) * PS_C.y * 2.5) * ps_dk, 0.6, 1.45); }\n"))
+            "mediump float ps_dk = (1.0 - clamp(Out_FogAmt * 2.5, 0.0, 1.0)) * (1.0 - smoothstep(12.0, 35.0, 1.0 / max(gl_FragCoord.w, 1e-4))) * smoothstep(0.93, 1.0, diffuseColor.a)" + std::string(out.find("Out_Color") != std::string::npos ? " * smoothstep(0.93, 1.0, Out_Color.a)" : "") + ";\n"
+            "fcolor.xyz *= clamp(1.0 + ((ps_l1 - ps_l0) * PS_C.x * 0.8 + (ps_l1 - ps_l2) * PS_C.y * 2.5) * ps_dk, 0.7, 1.25); }\n"))
     { any = true; detailIn = true; }
     // 5) wet world (+ optional cel) right before the final write. 3D / fogged shaders only: never touches HUD/2D.
     //    Wet is a single multiply; the cel branch is compiled in only when it was requested.

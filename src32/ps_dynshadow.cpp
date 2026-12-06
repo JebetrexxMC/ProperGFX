@@ -659,7 +659,8 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
     // 1.6.9: peds (skinned, above) and vehicles already get Rockstar's own shadow, which SunShadows turns toward the sun -
     //   Shadow casts the world: buildings, houses, palm trees and all trees, fences, poles, props.
-    if (pi.env >= 0 && !G.s.shadowCastVehicles) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    const bool worldModel = G.s.shadowCastMore && (G.kind == PS_SKIND_BUILDING || G.kind == PS_SKIND_OBJECT);   // 1.6.24: tagged from CEntity in memory
+    if (pi.env >= 0 && !G.s.shadowCastVehicles && !worldModel) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Every draw of a vehicle (wheels, windows,
     //   parts without the paint shader) and of a ped (weapons, hats) is skipped: Rockstar's own player / car shadow is the only one,
     //   no doubled shadow under CJ and the cars
@@ -674,7 +675,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     float alphaRef = 0.f;
     if (blend)
     {
-        if (!(at || pi.discard || (!G.atFunc && !pi.srcKnown))) { ++G.stats.rejected; ++G.stats.rejBlend; return; }     // translucent: glass, water, effects
+        if (!(at || pi.discard || (!G.atFunc && !pi.srcKnown) || worldModel)) { ++G.stats.rejected; ++G.stats.rejBlend; return; }     // translucent: glass, water, effects
         alphaRef = fmaxf(at ? ref : 0.f, 0.5f);
     }
     else if (at && ref > 0.004f) alphaRef = fmaxf(ref, 0.01f);
