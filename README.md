@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.16 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.17 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,10 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.17 - player / vehicle shadows no longer flicker
+* **Flickering CJ, ped and car shadows fixed (32-bit)**: Dynamic Shadow draws its shadow maps with the depth test set to "strictly less" (`GL_LESS`). After the pass, it put most of the game's GL state back, but not the depth test, the depth clear value or the face culling. Rockstar's real-time player / car shadows and the ground shadow decals are flat polygons on the ground, drawn at the same depth as the ground with the game's "less or equal" test. The game's render state cache thought "less or equal" was still set and did not set it again, so these shadows failed the depth test on some frames and blinked on and off. The far map is drawn every second frame, which made it worse. The depth function, depth clear value, cull face and front face are now saved and restored like everything else, as the 64-bit build already did.
+* Found by following Rockstar's real-time shadow path in gta-reversed (`CRealTimeShadowManager::Update`, `CShadows::StoreRealTimeShadow` / `RenderStoredShadows`). The game's own fade rules are unchanged: a shadow fades over about 30 frames when its owner stops asking for it (for example while getting into a car).
 
 ## 1.6.16 - no doubled player / car shadow: Rockstar's own shadow for CJ and vehicles, Dynamic Shadow for the world
 * **Doubled shadow under CJ and the cars fixed (both builds)**: Dynamic Shadow skipped only the vehicle paint shader and skinned meshes. Wheels, windows, other vehicle parts and the weapons / hats peds hold still went into the shadow map, so a second, fake shadow was drawn next to Rockstar's own one. Every draw of a vehicle or a ped is now tagged when the game renders it (`CEntity::Render`) and skipped. Vehicles and the player use only the game's original shadow. The map casts buildings, houses, trees, grass, posts and props. `CastVehicles = 1` still lets cars cast into the map if you want that.
