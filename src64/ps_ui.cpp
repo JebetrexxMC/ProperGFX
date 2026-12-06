@@ -510,7 +510,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Darkens the lit world while it rains (CWeather::WetRoads).");
         FeatureEnd();
     }
-    DrawORGroup("FOG & TONE MAPPING (late in the chain)", { psor::E_FOG, psor::E_TONEMAP });   // 1.6.22
     }
     if (page == P_SHADOWS) {
     Sep("SHADOWS");

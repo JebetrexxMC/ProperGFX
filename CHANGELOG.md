@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.23 - Fog and Tonemap removed from the chain
+
+- Removed the added Fog and Tonemap effects. The mod already has its own fog (HorizonFog, and VolumetricFog on 64-bit) and its own tone mapping (SimulateHDR), so these were duplicates. Those original effects are unchanged.
+- The fixed-order chain is now 11 effects: RainSplash, RainReflection (BETA), WaterFX (BETA), VehicleLights, MXAO, SSGI, BloomDOF, MotionBlur, LUT strength, Finish, Vignette. They stay in the Water & Rain / Lighting / Post Process tabs.
+- Existing otherrender.ini files keep working. The [Fog] and [Tonemap] sections are ignored and dropped on the next save.
+- Not tested on a device yet. All 114 shader variants compile with the Khronos GLSL ES 1.00 validator.
+
 ## 1.6.22 - effects moved into the tabs they belong to
 
 - The separate "Other Render" menu page is gone. Each effect now sits in the tab where it fits:

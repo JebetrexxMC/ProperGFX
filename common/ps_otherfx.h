@@ -1,22 +1,23 @@
-// TyFMCGFX 1.6.20 - [OtherRender]: the 13-effect chain modelled on OOS Zonka Shaders V2 (both builds).
+// TyFMCGFX 1.6.20 - [OtherRender]: the 11-effect chain modelled on OOS Zonka Shaders V2 (both builds).
 //
 // The effects run in this fixed order, top to bottom. Each one reads the picture the one above it left, so water and
 // the rain reflection can never fight over the same pixels (the reason for the order - see docs/RESEARCH_ZonkaV2.md):
-//    1 RainSplash (ripples, automatic in rain)   2 RainReflection (fake SSR, beta)   3 Fog   4 WaterFX (beta)
-//    5 VehicleLights (road light + splash)       6 MXAO   7 SSGI   8 BloomDOF   9 MotionBlur
-//   10 LUT   11 Finish (CA, sharpen, colour, adaptive contrast)   12 Tonemap   13 Vignette (the only vignette)
+//    1 RainSplash (ripples, automatic in rain)   2 RainReflection (fake SSR, beta)   3 WaterFX (beta)
+//    4 VehicleLights (road light + splash)       5 MXAO   6 SSGI   7 BloomDOF   8 MotionBlur
+//    9 LUT   10 Finish (CA, sharpen, colour, adaptive contrast)   11 Vignette (the only vignette)
+// 1.6.23: Fog and Tonemap were removed (the mod's own HorizonFog / SimulateHDR tone mapping already do that).
 // 1.6.21: Stars, SkyDome and GodRays were removed (they looked like a flat fake sky in front of the game's own clouds).
 //
 // Our own GLSL ES 1.00 (no Zonka / ooshadefx code or textures: its EULA forbids reuploading any part). The Zonka effect
 // list, their settings and their order were used as the reference. Runs before TyFMCGFX's own post effects, inside the
-// frame (before the HUD). 1.6.22: no own menu page - every effect sits in the tab it belongs to (Lighting, Water & Rain, Fog, Post Process).
+// frame (before the HUD). 1.6.22: no own menu page - every effect sits in the tab it belongs to (Lighting, Water & Rain, Post Process).
 #pragma once
 #include <stdint.h>
 
 namespace psor {
 
-enum Effect { E_RAINSPLASH, E_RAINREFL, E_FOG, E_WATER, E_VLIGHTS,
-              E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_LUT, E_FINISH, E_TONEMAP, E_VIGNETTE, E_COUNT };
+enum Effect { E_RAINSPLASH, E_RAINREFL, E_WATER, E_VLIGHTS,
+              E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_LUT, E_FINISH, E_VIGNETTE, E_COUNT };
 
 enum ParamType { PT_FLOAT, PT_INT, PT_BOOL };
 struct Param  { const char* key; const char* label; float mn, mx, def; int slot; int type; };

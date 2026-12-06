@@ -401,7 +401,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     // 1.6.22: the fixed-order effects that belong to lighting / weather
-    DrawORGroup("FOG & TONE MAPPING", { psor::E_FOG, psor::E_TONEMAP });
     DrawORGroup("RAIN & WATER", { psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_WATER, psor::E_VLIGHTS });
     DrawORGroup("AMBIENT OCCLUSION & BOUNCE LIGHT", { psor::E_MXAO, psor::E_SSGI });
 

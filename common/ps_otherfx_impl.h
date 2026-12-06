@@ -32,16 +32,7 @@ const Param kParams[] = {
     { "RayLength",    "Ray length (m)",                  5.f,   200.f, 60.f,  S(10,1), PT_FLOAT },
     { "Steps",        "Ray steps",                       6.f,   20.f,  12.f,  S(10,2), PT_INT },
     { "KeepWet",      "Kept wetness when it is dry",     0.f,   1.f,   0.0f,  S(10,3), PT_FLOAT },
-    // 3 Fog (P11, P12)
-    { "Density",      "Fog density (per 1000 m)",        0.f,   20.f,  4.0f,  S(11,0), PT_FLOAT },
-    { "Start",        "Fog start (m)",                   0.f,   300.f, 20.f,  S(11,1), PT_FLOAT },
-    { "MaxFog",       "Maximum fog",                     0.f,   1.f,   0.85f, S(11,2), PT_FLOAT },
-    { "HeightAmount", "Height fog amount",               0.f,   1.f,   0.5f,  S(11,3), PT_FLOAT },
-    { "HeightFalloff","Height falloff (per 100 m)",      0.f,   10.f,  2.0f,  S(12,0), PT_FLOAT },
-    { "AutoColor",    "Match sky colour",                0.f,   1.f,   0.8f,  S(12,1), PT_FLOAT },
-    { "RainDensity",  "Rain: extra density (x)",         0.f,   10.f,  3.0f,  S(12,2), PT_FLOAT },
-    { "RainMaxFog",   "Rain: maximum fog",               0.f,   1.f,   0.96f, S(12,3), PT_FLOAT },
-    // 4 WaterFX (P13, P14)
+    // 3 WaterFX (P13, P14)
     { "WaterLevel",   "Water level (m, sea = 0)",       -5.f,   50.f,  0.0f,  S(13,0), PT_FLOAT },
     { "Waves",        "Wave strength",                   0.f,   2.f,   1.0f,  S(13,1), PT_FLOAT },
     { "WaveSpeed",    "Wave speed",                      0.f,   3.f,   1.0f,  S(13,2), PT_FLOAT },
@@ -50,24 +41,24 @@ const Param kParams[] = {
     { "Foam",         "Shore foam",                      0.f,   2.f,   1.0f,  S(14,1), PT_FLOAT },
     { "DeepTint",     "Deep water tint",                 0.f,   1.f,   0.5f,  S(14,2), PT_FLOAT },
     { "Tolerance",    "Surface height tolerance (m)",    0.05f, 3.f,   0.6f,  S(14,3), PT_FLOAT },
-    // 5 VehicleLights (P15, P16)
+    // 4 VehicleLights (P15, P16)
     { "Strength",     "Light on wet road",               0.f,   4.f,   1.4f,  S(15,0), PT_FLOAT },
     { "StreakLength", "Road splash length",              0.f,   0.3f,  0.12f, S(15,1), PT_FLOAT },
     { "Threshold",    "Light brightness threshold",      0.5f,  1.f,   0.8f,  S(15,2), PT_FLOAT },
     { "Daytime",      "Also in daytime",                 0.f,   1.f,   0.0f,  S(15,3), PT_FLOAT },
     { "Spray",        "Rain spray glow",                 0.f,   3.f,   1.0f,  S(16,0), PT_FLOAT },
     { "SprayStart",   "Spray starts at rain amount",     0.f,   1.f,   0.1f,  S(16,1), PT_FLOAT },
-    // 6 MXAO (P17)
+    // 5 MXAO (P17)
     { "Amount",       "Ambient occlusion amount",        0.f,   3.f,   1.13f, S(17,0), PT_FLOAT },
     { "Radius",       "Sample radius (m)",               0.2f,  8.f,   1.0f,  S(17,1), PT_FLOAT },
     { "Samples",      "Samples",                         4.f,   16.f,  8.f,   S(17,2), PT_INT },
     { "FadeEnd",      "Fade out at (m)",                 10.f,  400.f, 150.f, S(17,3), PT_FLOAT },
-    // 7 SSGI (P18)
+    // 6 SSGI (P18)
     { "Intensity",    "GI intensity",                    0.f,   4.f,   1.0f,  S(18,0), PT_FLOAT },
     { "Radius",       "Search radius (screen width)",    0.01f, 0.3f,  0.08f, S(18,1), PT_FLOAT },
     { "Saturation",   "Bounce colour boost",             0.f,   6.f,   2.0f,  S(18,2), PT_FLOAT },
     { "MaxDist",      "Max light distance (m)",          1.f,   60.f,  16.f,  S(18,3), PT_FLOAT },
-    // 8 BloomDOF (P19..P21)
+    // 7 BloomDOF (P19..P21)
     { "Bloom",        "Bloom",                           0.f,   1.f,   1.f,   S(19,0), PT_BOOL },
     { "Intensity",    "Bloom intensity",                 0.f,   3.f,   0.8f,  S(19,1), PT_FLOAT },
     { "Threshold",    "Bloom threshold",                 0.f,   1.f,   0.6f,  S(19,2), PT_FLOAT },
@@ -80,14 +71,14 @@ const Param kParams[] = {
     { "FarRange",     "DOF far range (m)",               1.f,   1000.f,374.f, S(21,1), PT_FLOAT },
     { "AutoFocus",    "Auto focus (screen centre)",      0.f,   1.f,   0.f,   S(21,2), PT_BOOL },
     { "SkyBlur",      "Blur the sky",                    0.f,   1.f,   1.f,   S(21,3), PT_FLOAT },
-    // 9 MotionBlur (P22)
+    // 8 MotionBlur (P22)
     { "Strength",     "Blur strength",                   0.f,   3.f,   1.0f,  S(22,0), PT_FLOAT },
     { "Samples",      "Samples",                         4.f,   16.f,  8.f,   S(22,1), PT_INT },
     { "MaxBlur",      "Maximum blur length",             0.005f,0.25f, 0.06f, S(22,2), PT_FLOAT },
     { "Protect",      "Keep sharp: closer than (m)",     0.f,   20.f,  4.f,   S(22,3), PT_FLOAT },
-    // 10 LUT (P23)
+    // 9 LUT (P23)
     { "Intensity",    "LUT intensity (the LUT picked under Post Process > LUT)", 0.f, 1.f, 1.0f, S(23,0), PT_FLOAT },
-    // 11 Finish (P24, P25)
+    // 10 Finish (P24, P25)
     { "CA",           "Chromatic aberration",            0.f,   0.2f,  0.0f,  S(24,0), PT_FLOAT },
     { "Sharpen",      "Sharpen",                         0.f,   1.5f,  0.3f,  S(24,1), PT_FLOAT },
     { "Contrast",     "Contrast (adaptive)",             0.5f,  1.8f,  1.0f,  S(24,2), PT_FLOAT },
@@ -96,12 +87,7 @@ const Param kParams[] = {
     { "Red",          "Colour gradient: red",            0.5f,  1.5f,  1.0f,  S(25,1), PT_FLOAT },
     { "Green",        "Colour gradient: green",          0.5f,  1.5f,  1.0f,  S(25,2), PT_FLOAT },
     { "Blue",         "Colour gradient: blue",           0.5f,  1.5f,  1.0f,  S(25,3), PT_FLOAT },
-    // 12 Tonemap (P26)
-    { "Mode",         "Curve (0 ACES, 1 Filmic, 2 Reinhard, 3 Neutral)", 0.f, 3.f, 0.f, S(26,0), PT_INT },
-    { "Exposure",     "Exposure (EV)",                  -2.f,   2.f,   0.0f,  S(26,1), PT_FLOAT },
-    { "WhitePoint",   "White point",                     1.f,   8.f,   2.0f,  S(26,2), PT_FLOAT },
-    { "Strength",     "Strength",                        0.f,   1.f,   1.0f,  S(26,3), PT_FLOAT },
-    // 13 Vignette (P27)
+    // 11 Vignette (P27)
     { "Amount",       "Amount",                          0.f,   1.f,   0.35f, S(27,0), PT_FLOAT },
     { "Radius",       "Radius",                          0.f,   2.f,   1.0f,  S(27,1), PT_FLOAT },
     { "Softness",     "Softness",                        0.01f, 2.f,   0.5f,  S(27,2), PT_FLOAT },
@@ -113,17 +99,15 @@ const int kParamCount = (int)(sizeof(kParams) / sizeof(kParams[0]));
 const EffectInfo kEffects[E_COUNT] = {
     { "RainSplash",     "RainSplash - ripples (automatic in rain)",           "Automatic when it rains: drops hitting the ground with rings and splashes.", true, 0, 7 },
     { "RainReflection", "RainReflection - fake SSR (BETA, automatic in rain)", "Automatic when it rains / roads are wet: puddles and wet roads mirror what is on screen and the sky.", true, 7, 8 },
-    { "Fog",            "Fog - distance & height haze",                            "Distance and height haze in the sky colour. Thicker and greyer in the rain.", true, 15, 8 },
-    { "WaterFX",        "WaterFX - waves, glitter & foam (BETA)",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 23, 8 },
-    { "VehicleLights",  "VehicleLights - road splash",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 31, 6 },
-    { "MXAO",           "MXAO - contact ambient occlusion",                           "Ambient occlusion: contact shade in corners and under objects.", false, 37, 4 },
-    { "SSGI",           "SSGI - bounce light",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 41, 4 },
-    { "BloomDOF",       "BloomDOF - bloom & far blur",         "Glow around bright light, and an optional far blur.", false, 45, 12 },
-    { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 57, 4 },
-    { "LUT",            "LUT strength (late in the chain)",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 61, 1 },
-    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 62, 8 },
-    { "Tonemap",        "Tonemap - filmic curve",                        "Filmic curve. Leave it off when HDR is on in the main chain (it would be applied twice).", false, 70, 4 },
-    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 74, 4 },
+    { "WaterFX",        "WaterFX - waves, glitter & foam (BETA)",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 15, 8 },
+    { "VehicleLights",  "VehicleLights - road splash",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 23, 6 },
+    { "MXAO",           "MXAO - contact ambient occlusion",                           "Ambient occlusion: contact shade in corners and under objects.", false, 29, 4 },
+    { "SSGI",           "SSGI - bounce light",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 33, 4 },
+    { "BloomDOF",       "BloomDOF - bloom & far blur",         "Glow around bright light, and an optional far blur.", false, 37, 12 },
+    { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 49, 4 },
+    { "LUT",            "LUT strength (late in the chain)",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 53, 1 },
+    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 54, 8 },
+    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 62, 4 },
 };
 
 namespace {
@@ -176,8 +160,8 @@ void Save(const char* path)
     EnsureDefaults();
     FILE* f = fopen(path, "w");
     if (!f) return;
-    fprintf(f, "; TyFMCGFX [OtherRender] - 13 effects, always run in this order (top to bottom). 1 = on, 0 = off.\n");
-    fprintf(f, "; Each effect is shown in the menu tab it belongs to (Lighting, Water & Rain, Fog, Post Process).\n");
+    fprintf(f, "; TyFMCGFX [OtherRender] - 11 effects, always run in this order (top to bottom). 1 = on, 0 = off.\n");
+    fprintf(f, "; Each effect is shown in the menu tab it belongs to (Lighting, Water & Rain, Post Process).\n");
     for (int e = 0; e < E_COUNT; ++e)
     {
         fprintf(f, "\n[%s]\nEnabled = %d\n", kEffects[e].key, g_s.on[e] ? 1 : 0);
@@ -347,16 +331,6 @@ const char* kBody =
 "      float fade = 1.0 - smoothstep(uP[10].x * 0.6, uP[10].x, dist);\n"
 "      c = mix(c, rc, clamp(fr * amt * uP[9].x * fade, 0.0, 0.9)); } }\n"
 "#endif\n"
-"#ifdef F_FOG\n"
-"    { float dens = uP[11].x * 0.001 * (1.0 + rain * uP[12].z); float start = uP[11].y * mix(1.0, 0.3, rain);\n"
-"      float f = 1.0 - exp(-max(dist - start, 0.0) * dens);\n"
-"      float hf = exp(-max(wp.z, 0.0) * uP[12].x * 0.01); f *= mix(1.0, hf * 1.5, uP[11].w * (1.0 - rain * 0.6));\n"
-"      f = min(f, mix(uP[11].z, uP[12].w, rain));\n"
-"      vec3 fc = mix(vec3(0.62, 0.70, 0.80) * mix(1.0, 0.15, night), skyCol(normalize(vec3(v.xy, 0.05))), uP[12].y);\n"
-"      fc += vec3(1.0, 0.8, 0.55) * pow(max(dot(v, uSun.xyz), 0.0), 8.0) * 0.35 * (1.0 - night);\n"
-"      fc = mix(fc, vec3(luma(fc)) * 0.85, rain * 0.5);\n"
-"      c = mix(c, fc, clamp(f, 0.0, 1.0)); }\n"
-"#endif\n"
 "#ifdef F_WATER\n"
 "    if (water) {\n"
 "      float sp = uP[13].z * t; vec2 q = wp.xy;\n"
@@ -419,13 +393,6 @@ const char* kBody =
 "#endif\n"
 // ---------------------------------------------------------------- 11 .. 16 on the whole picture (full res)
 "#ifdef P_FINAL\n"
-"vec3 tmCurve(vec3 x){\n"
-"  int m = int(uP[26].x + 0.5);\n"
-"  if (m == 0) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }\n"
-"  if (m == 1) { vec3 a = ((x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x + 0.5) + 0.06)) - 0.0667; return a; }\n"
-"  if (m == 2) { float w2 = uP[26].z * uP[26].z; return x * (1.0 + x / w2) / (1.0 + x); }\n"
-"  float pk = max(max(x.r, x.g), x.b); float s = pk > 0.8 ? (1.0 - (0.04 / (pk - 0.8 + 0.2)) * 0.2 / pk) : 1.0; return x * min(s, 1.0); }\n"
-"vec3 tmNorm(vec3 x){ vec3 w = tmCurve(vec3(uP[26].z)); return clamp(tmCurve(x) / max(w, vec3(0.05)), 0.0, 1.0); }\n"
 "#ifdef F_LUT\n"
 "vec3 applyLut(vec3 c){ vec3 cc = clamp(c, 0.0, 1.0); float n = uLutP.x; float tpr = uLutP.y;\n"
 "  float b = cc.b * (n - 1.0); float s0 = floor(b); float s1 = min(s0 + 1.0, n - 1.0); float f = b - s0;\n"
@@ -467,9 +434,6 @@ const char* kBody =
 "    c = mix(c, (c - 0.5) * k + 0.5, clamp(adapt, 0.2, 1.0));\n"
 "    c = mix(vec3(luma(c)), c, uP[24].w);\n"
 "    c = pow(max(c, 0.0), vec3(1.0 / uP[25].x)); }\n"
-"#endif\n"
-"#ifdef F_TONEMAP\n"
-"  { vec3 x = c * exp2(uP[26].y) * 1.6; c = mix(c, tmNorm(x), uP[26].w); }\n"
 "#endif\n"
 "#ifdef F_VIGNETTE\n"
 "  { vec2 d = (uv - 0.5) * mix(vec2(uRes.x / uRes.y, 1.0), vec2(1.0), uP[27].w) * 2.0; float r = length(d) / max(uP[27].y, 0.01);\n"
@@ -602,18 +566,17 @@ bool Render(const Frame& f)
     // which passes this frame
     const bool splash = depth && On(E_RAINSPLASH) && (rainEff > 0.02f || V(8 * 4 + 2) > 0.02f);
     const bool refl   = depth && On(E_RAINREFL) && (rainEff > 0.02f || f.wet > 0.02f || V(10 * 4 + 3) > 0.02f);
-    const bool fog    = depth && On(E_FOG);
     const bool water  = depth && On(E_WATER);
     const bool vl     = depth && On(E_VLIGHTS) && (f.wet > 0.02f || rainEff > 0.02f) && (night > 0.01f || V(15 * 4 + 3) > 0.01f);
     const bool mxao   = depth && On(E_MXAO);
     const bool ssgi   = depth && On(E_SSGI);
-    const bool surf   = splash || refl || fog || water || vl || mxao || ssgi;
+    const bool surf   = splash || refl || water || vl || mxao || ssgi;
     const bool bloom  = On(E_BLOOMDOF) && V(19 * 4 + 0) > 0.5f && V(19 * 4 + 1) > 0.01f;
     const bool dof    = depth && On(E_BLOOMDOF) && V(20 * 4 + 2) > 0.5f && V(20 * 4 + 3) > 0.01f;
     const bool motion = depth && On(E_MOTION) && S.havePrev && V(22 * 4 + 0) > 0.01f;
     const bool lut    = On(E_LUT) && f.lutTex && V(23 * 4) > 0.01f;
-    const bool fin    = On(E_FINISH), tm = On(E_TONEMAP), vig = On(E_VIGNETTE) && V(27 * 4) > 0.01f;
-    const bool final_ = bloom || dof || motion || lut || fin || tm || vig;
+    const bool fin    = On(E_FINISH), vig = On(E_VIGNETTE) && V(27 * 4) > 0.01f;
+    const bool final_ = bloom || dof || motion || lut || fin || vig;
     if (!surf && !final_)
     {
         snprintf(g_st.status, sizeof(g_st.status), depth ? "on - nothing to draw this frame (night / rain / sun dependent effects)" : "on - waiting for the scene depth / camera");
@@ -673,7 +636,7 @@ bool Render(const Frame& f)
     if (surf)
     {
         std::string d = std::string(dk) + "#define P_SURF\n";
-        if (splash) d += "#define F_SPLASH\n"; if (refl) d += "#define F_RREFL\n"; if (fog) d += "#define F_FOG\n";
+        if (splash) d += "#define F_SPLASH\n"; if (refl) d += "#define F_RREFL\n";
         if (water) d += "#define F_WATER\n"; if (vl) d += "#define F_VLIGHTS\n"; if (mxao) d += "#define F_MXAO\n"; if (ssgi) d += "#define F_SSGI\n";
         Prog* P = Get(d); if (!P) return fail("surface shader failed");
         const RT* t = fullTarget(); if (t == (const RT*)-1) return fail("render target failed");
@@ -714,7 +677,7 @@ bool Render(const Frame& f)
     {
         std::string d = std::string(dk) + "#define P_FINAL\n";
         if (bloom) d += "#define F_BLOOM\n"; if (dof) d += "#define F_DOF\n"; if (motion) d += "#define F_MOTION\n"; if (lut) d += "#define F_LUT\n";
-        if (fin) d += "#define F_FINISH\n"; if (tm) d += "#define F_TONEMAP\n"; if (vig) d += "#define F_VIGNETTE\n";
+        if (fin) d += "#define F_FINISH\n"; if (vig) d += "#define F_VIGNETTE\n";
         Prog* P = Get(d); if (!P) return fail("final shader failed");
         const RT* t = fullTarget(); if (t == (const RT*)-1) return fail("render target failed");
         Common(*P, f, t, night, skyH, skyZ, motion); Tex(0, cur); Tex(2, bloomTex); Tex(3, dofTex); Tex(4, f.lutTex ? f.lutTex : S.dummy); Draw();

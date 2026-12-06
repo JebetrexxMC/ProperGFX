@@ -1,6 +1,6 @@
 // TyFMCGFX 1.6.22 - menu rows for the fixed-order effect chain (common/ps_otherfx.h). Included inside ps_ui.cpp (both builds)
 // after FeatureBegin / RowSlider / Check / Note. 1.6.22: no own "Other Render" page any more - every effect is drawn in the tab it
-// belongs to (Lighting, Water & Rain, Fog, Post Process). The render order stays fixed in code whatever tab shows the row.
+// belongs to (Lighting, Water & Rain, Post Process). The render order stays fixed in code whatever tab shows the row.
 #pragma once
 #include "ps_otherfx.h"
 #include <initializer_list>
