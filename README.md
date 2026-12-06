@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.15 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.16 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,11 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.16 - no doubled player / car shadow: Rockstar's own shadow for CJ and vehicles, Dynamic Shadow for the world
+* **Doubled shadow under CJ and the cars fixed (both builds)**: Dynamic Shadow skipped only the vehicle paint shader and skinned meshes. Wheels, windows, other vehicle parts and the weapons / hats peds hold still went into the shadow map, so a second, fake shadow was drawn next to Rockstar's own one. Every draw of a vehicle or a ped is now tagged when the game renders it (`CEntity::Render`) and skipped. Vehicles and the player use only the game's original shadow. The map casts buildings, houses, trees, grass, posts and props. `CastVehicles = 1` still lets cars cast into the map if you want that.
+* **Player shadow back (both builds)**: the game draws the player / car real-time shadow into a small square texture with the same shaders TyFMCGFX patches. Our fog, wet-road, detail and shadow uniforms are now switched off in that pass, so Rockstar's player shadow is drawn exactly as it is without the mod.
+* **Far shadow map timing in the log and menu (32-bit)**: the `dynamic shadow:` log line and the Dynamic Shadow panel now show the far map size, distance, casters and its CPU time (`far=220m/1024 px casters=... x.x ms`). That is the number to check on the Medium preset.
 
 ## 1.6.15 - shadows on walls and far away, shadows sit on their caster, no cloud lines with 2x detail, overlay removed
 * **Shadows on the side of buildings and hills (32-bit)**: the receiver faded the shadow to zero on any surface that faced away from the sun, and the game's prelit buildings, roads and terrain have no vertex normal. Walls, the shaded side of houses and slopes therefore never got a shadow, only flat ground did. The receiver now rebuilds the face normal from screen derivatives (the way Real Shadow Sun 2.7 does it), and a surface that faces away from the sun is in shadow. The strength is `[DynamicShadow] BackfaceShadow` (default 0.85). It is eased at a very low sun so gentle slopes do not turn black at sunrise and sunset. Alpha-tested foliage is not affected.

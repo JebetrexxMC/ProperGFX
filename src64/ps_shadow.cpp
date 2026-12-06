@@ -965,6 +965,9 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     // 1.4.8: LOD stand-ins never cast. They are coarse copies that sit slightly above / around the real terrain and buildings,
     // so in the far cascade they shaded whole areas ("huge shadows from nothing"); LOD tree boxes never had a leaf shape.
     if (kind == PS_KIND_LODTREE || kind == PS_KIND_LOD) { ++G.stats.rejected; ++G.stats.rejLod; return; }
+    // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Vehicles and peds already have Rockstar's
+    //   own shadow; casting them into the map too gave a doubled shadow under CJ and every car.
+    if (kind == PS_KIND_PED || (kind == PS_KIND_VEHICLE && !G.s.shadowCastVehicles)) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     // 1.4.8: with the entity tags working, ONLY draws made by an object (CEntity::Render) cast. Everything else - clouds, sky,
     // water, rain, particles, coronas, the game's own shadow polygons, skid marks - comes from the game's shared immediate-mode
     // buffers that are refilled many times per frame: replayed after the scene they held other geometry = big random shadows.

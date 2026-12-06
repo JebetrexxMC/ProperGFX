@@ -23,11 +23,11 @@ GLuint g_lastProg = 0; unsigned g_lastGen = 0;
 float g_A[4] = { 0, 0, 0, 0 };
 float g_B[4] = { 0, 0, 0, 0 };
 float g_C[4] = { 0, 0, 0, 0 };
-bool g_lastTranslucent = false;
+int g_lastState = 0;
 float g_LVP[16] = {0}; float g_SH[4] = {0, 0, 0, 0}; float g_TINT[4] = {1, 1, 1, 0};     // shadow receiver uniforms (zero = shadows off)
 unsigned g_gen = 1, g_frame = 1, g_bindFrame = 0;
 
-struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1, locTint = -1; unsigned gen = 0; bool translucent = false;
+struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1, locTint = -1; unsigned gen = 0; int state = 0;
                   // SAShaderL-compatible uniforms, when a (user-edited) game shader declares them
                   GLint sv = -1, tm = -1, gts = -1, uw = -1, rw = -1, fc = -1, em = -1; bool sasl = false; unsigned saslFrame = 0; };
 ProgInfo* g_lastPi = nullptr;
@@ -345,9 +345,10 @@ void World_OnShaderSelected()
         g_bindFrame = g_frame;
     }
     // 1.6.15: no 2x detail on translucent / no-depth-write draws (clouds, sky, glass): it drew circle / arc lines into the sky
-    bool translucent = false;
-    if (g_C[0] + g_C[1] > 0.f) { GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm); translucent = glIsEnabled(GL_BLEND) || !dm; }
-    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen && translucent == g_lastTranslucent)               // same shader, nothing changed: skip the map lookup
+    int state = 0;     // 1 = translucent (no detail), 2 = 1.6.15 small square off-screen pass (Rockstar's player / car shadow texture): nothing of ours
+    { GLint vp[4] = { 0, 0, 0, 0 }; glGetIntegerv(GL_VIEWPORT, vp); if (vp[2] > 0 && vp[2] == vp[3] && vp[2] <= 512) state = 2; }
+    if (state == 0 && g_C[0] + g_C[1] > 0.f) { GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm); if (glIsEnabled(GL_BLEND) || !dm) state = 1; }
+    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen && state == g_lastState)               // same shader, nothing changed: skip the map lookup
     {
         if (g_lastPi && g_lastPi->sasl) ApplySasl(*g_lastPi);
         return;
@@ -370,15 +371,17 @@ void World_OnShaderSelected()
         it = g_progs.emplace((GLuint)prog, pi).first;
     }
     ProgInfo& pi = it->second;
-    g_lastProg = (GLuint)prog; g_lastGen = g_gen; g_lastPi = &pi; g_lastTranslucent = translucent;
+    g_lastProg = (GLuint)prog; g_lastGen = g_gen; g_lastPi = &pi; g_lastState = state;
     if (pi.sasl) ApplySasl(pi);
-    if (pi.gen == g_gen && pi.translucent == translucent) return;
-    if (pi.locA >= 0) glUniform4fv(pi.locA, 1, g_A);
-    if (pi.locB >= 0) glUniform4fv(pi.locB, 1, g_B);
-    { static const float kZero[4] = { 0, 0, 0, 0 }; if (pi.locC >= 0) glUniform4fv(pi.locC, 1, translucent ? kZero : g_C); }
+    if (pi.gen == g_gen && pi.state == state) return;
+    static const float kZero[4] = { 0, 0, 0, 0 };
+    const bool off = state == 2;
+    if (pi.locA >= 0) glUniform4fv(pi.locA, 1, off ? kZero : g_A);
+    if (pi.locB >= 0) glUniform4fv(pi.locB, 1, off ? kZero : g_B);
+    if (pi.locC >= 0) glUniform4fv(pi.locC, 1, state ? kZero : g_C);
     if (pi.locLVP >= 0) glUniformMatrix4fv(pi.locLVP, 1, GL_FALSE, g_LVP);
-    if (pi.locSh >= 0) glUniform4fv(pi.locSh, 1, g_SH);
+    if (pi.locSh >= 0) glUniform4fv(pi.locSh, 1, off ? kZero : g_SH);
     if (pi.locMap >= 0) glUniform1i(pi.locMap, 3);
     if (pi.locTint >= 0) glUniform4fv(pi.locTint, 1, g_TINT);
-    pi.gen = g_gen; pi.translucent = translucent;
+    pi.gen = g_gen; pi.state = state;
 }

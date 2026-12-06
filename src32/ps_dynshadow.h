@@ -24,6 +24,7 @@ struct PSShadowStats
     float timecycMul = 1.f; int timecycRaw = -1, timecycMax = 0; bool timecycValid = false;   // timecyc.dat 'Shdw' value for the current hour/weather
     float sunElevation = 0.f;      // sin(elevation): 0 = horizon, 1 = zenith
     float cpuMs = 0.f;             // CPU time of the last replay
+    float farMs = 0.f; int farReplayed = 0, farRes = 0; float farDist = 0.f;   // 1.6.15 far map: CPU time of its last redraw, casters, size, metres
     float fade = 0.f;              // 0 = no shadows (night), 1 = full
     int   depthDraws = 0;          // 1.6.1: world draws in the camera depth pass (real depth of field)
     char  note[96] = "";
@@ -43,6 +44,9 @@ void   Shadow_SetAlphaTestState(const int* func, const float* ref);
 void   Shadow_SetBufferTracking(bool on);
 void   Shadow_OnBufferWrite(GLenum target);
 void   Shadow_OnBufferDelete(GLsizei n, const GLuint* ids);                                      // at swap: replays the capture (GL state must be saved by the caller)
+// 1.6.15: kind of the entity whose draws follow (render thread, from the CEntity::Render tag events): 0 none / world, 2 vehicle, 3 ped
+enum { PS_SKIND_NONE = 0, PS_SKIND_VEHICLE = 2, PS_SKIND_PED = 3 };
+void   Shadow_SetDrawKind(int kind);
 void   Shadow_Uniforms(float lightVP[16], float params[4]);    // values for the object shaders (zero = shadows off)
 GLuint Shadow_Texture();
 void   Shadow_UniformsExt(float x[16]);                        // 1.6.15: PS_Shadow2, PS_ShadowN, PS_ShadowCam, PS_Casc (far map, back faces)

@@ -18,7 +18,7 @@ enum PSSceneEvent { PS_EV_BEFORE_SCENE = 1, PS_EV_AFTER_SCENE = 2, PS_EV_TAG = 3
 // radar / menus are not drawn yet: TyFMCGFX's post effects run there, on the scene target, so menus and the pause menu are never touched.
 // 1.4.6: PS_EV_TAG carries an entity kind (PSDrawKind) in `arg`: posted by the CEntity::Render hook before (kind) and after (0)
 // every entity, so the render thread knows which draws are LOD stand-ins / static buildings / things that move (the libZyZGFX64 way).
-enum PSDrawKind { PS_KIND_NONE = 0, PS_KIND_BUILDING = 1, PS_KIND_TREE = 2, PS_KIND_LOD = 3, PS_KIND_LODTREE = 4, PS_KIND_DYNAMIC = 5 };
+enum PSDrawKind { PS_KIND_NONE = 0, PS_KIND_BUILDING = 1, PS_KIND_TREE = 2, PS_KIND_LOD = 3, PS_KIND_LODTREE = 4, PS_KIND_DYNAMIC = 5, PS_KIND_VEHICLE = 6, PS_KIND_PED = 7 };   // 1.6.15: vehicles / peds keep only Rockstar's own shadow
 typedef void (*PSSceneEventFn)(int ev, int arg);
 
 struct PSSceneStats

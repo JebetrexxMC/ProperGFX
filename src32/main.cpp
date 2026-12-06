@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.15, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.16, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -45,7 +45,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.15, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.16, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -386,6 +386,7 @@ DECL_HOOKi(RQ_Command_rqDrawIndexed, char** ptr)
 // is about to run: the world (+ its sky, water, particles) is finished and nothing 2D is drawn yet -> TyFMCGFX's effects go here.
 static void OnRqEvent(int ev)
 {
+    if ((ev & ~0x7) == PSRQ_TAG) { Shadow_SetDrawKind(ev & 7); return; }      // 1.6.15 entity tag (render thread, in queue order)
     if (g_ctx == EGL_NO_CONTEXT || eglGetCurrentContext() != g_ctx) return;
     if (ev == PSRQ_AFTER_SCENE) { g_sceneThisFrame = true; return; }
     if (ev != PSRQ_POST || !g_sceneThisFrame || g_fxThisFrame) return;          // menus / loading screens: no world this frame
@@ -430,6 +431,22 @@ DECL_HOOKv(CustomBuildingDNRenderCB, void* re, void* obj, unsigned char type, un
 DECL_HOOKv(DefaultAllInOneRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); DefaultAllInOneRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
 DECL_HOOKv(MatFXAllInOneRenderCB, void* re, void* obj, unsigned char type, unsigned fl) { const int p = pswind::BeginAtomic(obj, type); MatFXAllInOneRenderCB(re, obj, type, fl); pswind::EndAtomic(p); }
 
+
+// 1.6.15: CEntity::Render tags the draws of vehicles and peds so Dynamic Shadow does not cast them (Rockstar's own shadow is used).
+//   GTA SA 2.00 armv7 CEntity (same as PC): +0x18 m_pRwObject, +0x36 type in bits 0..2 (1 building, 2 vehicle, 3 ped, 4 object).
+//   The tag goes through the render queue so it reaches the render thread right before / after that entity's draws.
+static int g_entityDepth = 0;
+DECL_HOOKv(CEntity_Render, void* self)
+{
+    int kind = 0;
+    if (self && g_entityDepth == 0 && *(void* const*)((const char*)self + 0x18))
+    { const unsigned t = (unsigned)(*(const unsigned char*)((const char*)self + 0x36)) & 7u; if (t == 2 || t == 3) kind = (int)t; }
+    const bool tag = kind && RQ32_Ready() && RQ32_Stats().threaded && RQ32_Post(PSRQ_TAG | kind);
+    ++g_entityDepth;
+    CEntity_Render(self);
+    --g_entityDepth;
+    if (tag) RQ32_Post(PSRQ_TAG);
+}
 
 DECL_HOOKv(RenderScene, bool b)
 {
@@ -742,6 +759,8 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         { HOOKSYM(CPostEffects_MobileRender, hGame, "_ZN12CPostEffects12MobileRenderEv"); g_postHooked = true; }
         PS_FileLog("post effects: %s", g_postHooked ? "in-frame before CPostEffects::MobileRender (HUD / menus untouched) if the render queue checks pass" : "swap-time (render-queue symbols missing)");
     }
+    if (g_postHooked && aml->GetSym(hGame, "_ZN7CEntity6RenderEv")) HOOKSYM(CEntity_Render, hGame, "_ZN7CEntity6RenderEv");
+    PS_FileLog("shadow tags: CEntity::Render %s (vehicles / peds keep only Rockstar's shadow)", aml->GetSym(hGame, "_ZN7CEntity6RenderEv") ? (g_postHooked ? "hooked" : "not used (no render-queue events)") : "MISSING");
     SetupBufferHooks();
     SetupDrawHook();
     HOOKSYM(OS_ScreenSwapBuffers,     hGame, "_Z20OS_ScreenSwapBuffersv");

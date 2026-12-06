@@ -24,8 +24,8 @@ float g_LVP[16] = {0}; float g_SH[4] = {0, 0, 0, 0};     // shadow receiver unif
 unsigned g_gen = 1, g_frame = 1, g_bindFrame = 0;
 
 struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1, locSh2 = -1, locN = -1, locCam = -1, locCasc = -1, locMap2 = -1;
-                  unsigned gen = 0; bool translucent = false; };
-bool g_lastTranslucent = false;
+                  unsigned gen = 0; int state = 0; };
+int g_lastState = 0;
 float g_X[16] = {0};                     // 1.6.15: PS_Shadow2, PS_ShadowN, PS_ShadowCam, PS_Casc (see Shadow_UniformsExt)
 std::unordered_map<GLuint, ProgInfo> g_progs;
 
@@ -390,9 +390,24 @@ void World_BeginFrame(const PSSettings& s, float wetRoads)
 
 void World_ClearProgramCache() { g_progs.clear(); g_lastProg = 0; Shadow_ClearProgramCache(); }
 
-static void Upload(ProgInfo& pi, bool translucent)
+// state: 0 = normal, 1 = translucent (no detail / shadow), 2 = 1.6.15 small square off-screen pass (the game's own player / car
+//   real-time shadow texture): nothing of ours at all, so Rockstar's player shadow is drawn exactly like without the mod
+static void Upload(ProgInfo& pi, int state)
 {
     static const float kZero[4] = { 0, 0, 0, 0 };
+    static const float kZero16[16] = { 0 };
+    const bool translucent = state != 0;
+    if (state == 2)
+    {
+        if (pi.locA >= 0) glUniform4fv(pi.locA, 1, kZero);
+        if (pi.locB >= 0) glUniform4fv(pi.locB, 1, kZero);
+        if (pi.locC >= 0) glUniform4fv(pi.locC, 1, kZero);
+        if (pi.locLVP >= 0) glUniformMatrix4fv(pi.locLVP, 1, GL_FALSE, kZero16);
+        if (pi.locSh >= 0) glUniform4fv(pi.locSh, 1, kZero);
+        if (pi.locMap >= 0) glUniform1i(pi.locMap, 3);
+        if (pi.locMap2 >= 0) glUniform1i(pi.locMap2, 4);
+        pi.gen = g_gen; pi.state = state; return;
+    }
     if (pi.locA >= 0) glUniform4fv(pi.locA, 1, g_A);
     if (pi.locB >= 0) glUniform4fv(pi.locB, 1, g_B);
     // 1.6.15: no 2x detail on translucent / no-depth-write draws (clouds, sky, glass, particles): the 2x tiling of a clamped,
@@ -407,7 +422,7 @@ static void Upload(ProgInfo& pi, bool translucent)
     if (pi.locCasc >= 0) glUniform4fv(pi.locCasc, 1, g_X + 12);
     if (pi.locMap >= 0) glUniform1i(pi.locMap, 3);
     if (pi.locMap2 >= 0) glUniform1i(pi.locMap2, 4);
-    pi.gen = g_gen; pi.translucent = translucent;
+    pi.gen = g_gen; pi.state = state;
 }
 
 void World_OnShaderSelected()
@@ -423,13 +438,17 @@ void World_OnShaderSelected()
         glActiveTexture((GLenum)prevUnit);
         g_bindFrame = g_frame;
     }
-    bool translucent = false;
-    if (g_SH[0] > 0.f || g_C[0] + g_C[1] > 0.f)
+    int state = 0;
+    {   // 1.6.15: the game renders the player / car real-time shadow into a small square texture with the same shaders
+        GLint vp[4] = { 0, 0, 0, 0 }; glGetIntegerv(GL_VIEWPORT, vp);
+        if (vp[2] > 0 && vp[2] == vp[3] && vp[2] <= 512) state = 2;
+    }
+    if (state == 0 && (g_SH[0] > 0.f || g_C[0] + g_C[1] > 0.f))
     {
         GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
-        translucent = glIsEnabled(GL_BLEND) || !dm;
+        if (glIsEnabled(GL_BLEND) || !dm) state = 1;
     }
-    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen && translucent == g_lastTranslucent) return;   // same shader + state: nothing to do
+    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen && state == g_lastState) return;   // same shader + state: nothing to do
     auto it = g_progs.find((GLuint)prog);
     if (it == g_progs.end())
     {
@@ -445,7 +464,7 @@ void World_OnShaderSelected()
         it = g_progs.emplace((GLuint)prog, pi).first;
     }
     ProgInfo& pi = it->second;
-    g_lastProg = (GLuint)prog; g_lastGen = g_gen; g_lastTranslucent = translucent;
-    if (pi.gen == g_gen && pi.translucent == translucent) return;
-    Upload(pi, translucent);
+    g_lastProg = (GLuint)prog; g_lastGen = g_gen; g_lastState = state;
+    if (pi.gen == g_gen && pi.state == state) return;
+    Upload(pi, state);
 }

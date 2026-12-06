@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.15, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.16, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -48,7 +48,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.15, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.16, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -689,7 +689,9 @@ static int EntityKind(const char* e)
         if (lod) return tree ? PS_KIND_LODTREE : PS_KIND_LOD;
         return tree ? PS_KIND_TREE : PS_KIND_BUILDING;
     }
-    return PS_KIND_DYNAMIC;                     // vehicles, peds, objects (doors, barriers, breakables ... can move or vanish)
+    if (type == 2) return PS_KIND_VEHICLE;      // 1.6.15: Rockstar's own car shadow is used, no second (fake) one from the map
+    if (type == 3) return PS_KIND_PED;          // 1.6.15: CJ / peds: Rockstar's own player shadow, plus weapons / hats they hold
+    return PS_KIND_DYNAMIC;                     // objects (doors, barriers, breakables ... can move or vanish)
 }
 DECL_HOOKv(CEntity_Render, void* self)
 {

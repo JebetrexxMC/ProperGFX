@@ -68,6 +68,7 @@ struct ShadowState
     GLuint fbo2 = 0, colorTex2 = 0, depthRb2 = 0; int res2 = 0; bool ready2 = false, farFailed = false;
     float lvp2[16] = {0}; float bias2 = 0.f, texel2 = 0.f, R2 = 0.f, D2 = 0.f, farSun[3] = {0, 0, 0}; uint32_t farTick = 0; int drawn2 = 0;
     int glErrors = 0;
+    int kind = 0; uint32_t tagged = 0;      // 1.6.15: entity tags (vehicle / ped) from CEntity::Render
     PSShadowStats stats;
 };
 ShadowState G;
@@ -473,6 +474,7 @@ void Replay()
             const float D2 = kDepthRange > R2 * 1.15f ? kDepthRange : R2 * 1.15f;
             float vp2[16];
             Shadow_BuildLightMatrix(G.sunUsed, G.cam, R2, D2, G.res2, vp2);
+            const double tf = NowMs();
             BeginTarget(G.fbo2, G.res2, vp2);
             const int b2 = G.s.shadowFarCasters < 200 ? 200 : (G.s.shadowFarCasters > 5000 ? 5000 : G.s.shadowFarCasters);
             G.drawn2 = DrawCasters(vp2, R2, b2, rej, errs);
@@ -481,6 +483,7 @@ void Replay()
             G.bias2 = BiasNorm(R2, G.res2, elev, D2);
             G.texel2 = G.s.shadowSoft / (float)G.res2;
             G.ready2 = true;
+            G.stats.farMs = (float)(NowMs() - tf); G.stats.farReplayed = G.drawn2; G.stats.farRes = G.res2; G.stats.farDist = R2;
         }
     }
     G.list.clear(); G.temp.clear();
@@ -507,13 +510,13 @@ void Replay()
     G.stats.cpuMs = (float)(NowMs() - t0);
     Note(lr.moon ? "ok (moon)" : "ok (sun)");
     if (G.logTick == 1 || G.logTick == 600 || G.logTick == 3600)
-        PS_FileLog("dynamic shadow: drawing - captured=%d replayed=%d cache=%d othertargets=%d rej(blend=%d nodepth=%d noibo=%d vfmt=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s fade=%.2f %.1fms",
+        PS_FileLog("dynamic shadow: drawing - captured=%d replayed=%d cache=%d othertargets=%d rej(blend=%d nodepth=%d noibo=%d vfmt=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s fade=%.2f %.1fms far=%.0fm/%d px casters=%d %.1fms",
                    G.stats.captured, drawn, G.stats.cacheSize, G.stats.otherTargets, G.stats.rejBlend, G.stats.rejNoDepthWrite, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejNoShaderInfo, G.stats.rejMode,
-                   G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.fade, G.stats.cpuMs);
+                   G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.fade, G.stats.cpuMs, G.ready2 ? G.stats.farDist : 0.f, G.stats.farRes, G.stats.farReplayed, G.stats.farMs);
     if (G.logTick++ % 120 == 0)
-        PS_Log("dynamic shadow: captured=%d replayed=%d cache=%d(kept %d) othertargets=%d (rej: blend=%d nodepthwrite=%d noibo=%d vformat=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s %.1fms",
+        PS_Log("dynamic shadow: captured=%d replayed=%d cache=%d(kept %d) othertargets=%d (rej: blend=%d nodepthwrite=%d noibo=%d vformat=%d noshader=%d mode=%d dist=%d stale=%d) res=%d sun=(%.2f %.2f %.2f) src=%s %.1fms far=%.0fm/%d px casters=%d %.1fms",
                G.stats.captured, drawn, G.stats.cacheSize, G.stats.cacheKept, G.stats.otherTargets, G.stats.rejBlend, G.stats.rejNoDepthWrite, G.stats.rejNoIndexBuffer, G.stats.rejVertexFormat, G.stats.rejNoShaderInfo, G.stats.rejMode,
-               G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.stats.cpuMs);
+               G.stats.rejDistance, G.stats.rejStale, res, G.sun[0], G.sun[1], G.sun[2], G.stats.sunSource == 1 ? "timecycle" : "light", G.stats.cpuMs, G.ready2 ? G.stats.farDist : 0.f, G.stats.farRes, G.stats.farReplayed, G.stats.farMs);
 }
 
 } // namespace
@@ -548,6 +551,7 @@ void Shadow_Configure(const PSSettings& s, int level)
     G.stats.enabled = G.enabled;
 }
 
+void Shadow_SetDrawKind(int kind) { G.kind = kind; if (kind) ++G.tagged; }
 void Shadow_SetAlphaTestState(const int* func, const float* ref) { G.atFunc = func; G.atRef = ref; }
 void Shadow_SetBufferTracking(bool on) { G.bufTracking = on; }
 void Shadow_OnBufferWrite(GLenum target)
@@ -593,6 +597,10 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     // 1.6.9: peds (skinned, above) and vehicles already get Rockstar's own shadow, which SunShadows turns toward the sun -
     //   Shadow casts the world: buildings, houses, palm trees and all trees, fences, poles, props.
     if (pi.env >= 0 && !G.s.shadowCastVehicles) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Every draw of a vehicle (wheels, windows,
+    //   parts without the paint shader) and of a ped (weapons, hats) is skipped: Rockstar's own player / car shadow is the only one,
+    //   no doubled shadow under CJ and the cars
+    if (G.kind == PS_SKIND_PED || (G.kind == PS_SKIND_VEHICLE && !G.s.shadowCastVehicles)) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome etc. do not write depth
     // 1.4.6: alpha test like the game (RQ_Command_rqSetAlphaTest state or a discarding shader). Tree leaves are blended + alpha-tested:
@@ -678,6 +686,7 @@ void Shadow_EndFrame()
         if (G.enabled && G.shadowFrame) { Commit(); Replay(); }
         G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.list.clear(); G.temp.clear();
     }
+    G.kind = 0;                                // a tag never leaks into the next frame
     ++G.frame;
     bool sh = false;
     if (G.enabled)

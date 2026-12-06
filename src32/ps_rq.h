@@ -12,7 +12,7 @@
 #pragma once
 #include <stdint.h>
 
-enum PSRqEvent { PSRQ_AFTER_SCENE = 2, PSRQ_POST = 4 };
+enum PSRqEvent { PSRQ_AFTER_SCENE = 2, PSRQ_POST = 4, PSRQ_TAG = 0x40 /* | kind (1.6.15 entity tags for the shadow capture) */ };
 typedef void (*PSRqHandler)(int ev);
 typedef void* (*PSRqLookup)(const char* name);
 
