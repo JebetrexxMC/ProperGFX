@@ -540,6 +540,8 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         { static const char* res[] = { "512", "1024", "2048" }; Combo("Resolution", &s.shadowRes, res, 3); }
         SliderF("Distance (m)", &s.shadowDist, 25.f, 160.f, "%.0f");
         Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
+        { bool m = s.pedShadows == 1; if (Check("Peds / player cast their real shape (off = Rockstar's ped shadow)", &m)) { s.pedShadows = m ? 1 : 0; g_dirty = true; } }
+        Check("Game FX quality Very High (Rockstar shadow for every ped, like Simple Shadows Dzeko)", &s.fxVeryHigh);
         SliderF("Softness", &s.shadowSoft, 0.3f, 3.f);
         SliderF("Bias", &s.shadowBias, 0.3f, 3.f);
         { int ci = s.shadowCascades >= 4 ? 1 : 0; static const char* cn[] = { "2 cascades", "4 cascades" };
@@ -982,8 +984,8 @@ void DrawButton(PSSettings& s, int W, int H, const PSUIStatus& st)
     {
         const float a2 = fminf(1.f, a + 0.25f);
         ImVec2 ic = fsui::DrawPill(dl, mn, mx, clock, fps, collapsed, active, a2);
-        ImU32 bg = fsui::U(active ? fsui::C(0.10f, 0.20f, 0.09f) : fsui::C(0.f, 0.f, 0.f), a2 * (collapsed ? 0.70f : 0.88f));
-        DrawModIcon(dl, ic, side * 0.34f, fsui::U(active ? fsui::GreenCheck() : fsui::C(1, 1, 1), a2), bg);
+        ImU32 bg = fsui::U(fsui::C(0.f, 0.f, 0.f), a2 * (collapsed ? 0.70f : 0.88f));
+        DrawModIcon(dl, ic, side * 0.34f, fsui::U(fsui::C(1, 1, 1), a2), bg);   // 1.6.19: stays black / white when pressed
     }
     std::lock_guard<std::mutex> l(g_mx);
     g_rects[0] = { mn.x - 3.f, mn.y - 3.f, mx.x + 3.f, mx.y + 3.f, true };

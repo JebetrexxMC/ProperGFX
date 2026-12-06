@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.18, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.19, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -23,6 +23,7 @@
 #include "ps_log.h"
 #include "ps_lut.h"
 #include "ps_wind.h"
+#include "ps_pedcast.h"
 #include "ps_sound.h"
 #include "ps_lightdir.h"
 #include "ps_runlog.h"
@@ -48,7 +49,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.18, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.19, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -567,8 +568,68 @@ DECL_HOOKv(CPostEffects_MobileRender)
 }
 
 
+template <typename F> static bool HookGot(const char* sym, F hook, F* orig);
+// ---------------------------------------------------------------- 1.6.19 [Shadow] PedShadows + FxQualityVeryHigh
+// PedShadows = 1: Rockstar's own ped / player shadow (CRealTimeShadow texture projection + the blob fallback) is skipped while the ped
+//   casters reach our shadow map (common/ps_pedcast.h) - the ped's real animated mesh casts instead of the thin, pixelated, flickering
+//   texture. If the skinned casters do not work on a GPU, Working() stays false and the game keeps its own ped shadow.
+// FxQualityVeryHigh (Simple Shadows by Dzeko writes Fx_c::m_FxQuality = FX_QUALITY_VERY_HIGH on PC): Rockstar's real-time shadow for every
+//   ped, not only the player (CRealTimeShadowManager::DoShadowThisFrame) - for PedShadows = 0.
+static bool IsPedEntity(const void* e) { return e && (((unsigned)*(const unsigned char*)((const char*)e + 0x5a)) & 7u) == 3u; }
+static bool RockstarPedShadowOff() { return g_cfg.enabled && g_cfg.pedShadows == 1 && pspc::Working(); }
+DECL_HOOKv(CRealTimeShadowManager_DoShadowThisFrame, void* self, void* phys)
+{
+    if (IsPedEntity(phys) && RockstarPedShadowOff()) return;
+    CRealTimeShadowManager_DoShadowThisFrame(self, phys);
+}
+DECL_HOOKi(CShadows_StoreRealTimeShadow, void* phys, float a, float b, float c, float d, float e, float f)
+{
+    if (IsPedEntity(phys) && RockstarPedShadowOff()) return 0;
+    return CShadows_StoreRealTimeShadow(phys, a, b, c, d, e, f);
+}
+DECL_HOOKv(CShadows_StoreShadowForPedObject, void* ent, float a, float b, float c, float d, float e, float f)
+{
+    if (RockstarPedShadowOff()) return;
+    CShadows_StoreShadowForPedObject(ent, a, b, c, d, e, f);
+}
+static void* g_fxObj = nullptr; static void (*g_fxSet)(void*, int) = nullptr; static int (*g_fxGet)(void*) = nullptr;
+static int g_fxPrev = -1; static unsigned g_fxTick = 0;
+static void FxQualityTick()      // game thread (RenderScene); every ~60 frames
+{
+    if (!g_fxObj || !g_fxSet || (++g_fxTick % 60u) != 1u) return;
+    const int cur = g_fxGet ? g_fxGet(g_fxObj) : -1;
+    if (g_cfg.enabled && g_cfg.fxVeryHigh)
+    {
+        if (cur != 3) { if (g_fxPrev < 0) g_fxPrev = cur; g_fxSet(g_fxObj, 3); }
+    }
+    else if (g_fxPrev >= 0) { if (g_fxPrev <= 3) g_fxSet(g_fxObj, g_fxPrev); g_fxPrev = -1; }
+}
+static void (*o_glUseProgram)(GLuint) = nullptr;
+static void h_glUseProgram(GLuint p) { o_glUseProgram(p); pspc::OnUseProgram(p); }
+static void (*o_glUniform4fv)(GLint, GLsizei, const GLfloat*) = nullptr;
+static void h_glUniform4fv(GLint l, GLsizei c, const GLfloat* v) { o_glUniform4fv(l, c, v); pspc::OnUniform4fv(l, c, v); }
+static void SetupPedShadowHooks(void* hGame)
+{
+    const char* kDo = "_ZN22CRealTimeShadowManager17DoShadowThisFrameEP9CPhysical";
+    const char* kRt = "_ZN8CShadows19StoreRealTimeShadowEP9CPhysicalffffff";
+    const char* kPo = "_ZN8CShadows23StoreShadowForPedObjectEP7CEntityffffff";
+    const bool a = aml->GetSym(hGame, kDo) != 0, b = aml->GetSym(hGame, kRt) != 0, c = aml->GetSym(hGame, kPo) != 0;
+    if (a) HOOKSYM(CRealTimeShadowManager_DoShadowThisFrame, hGame, kDo);
+    if (b) HOOKSYM(CShadows_StoreRealTimeShadow, hGame, kRt);
+    if (c) HOOKSYM(CShadows_StoreShadowForPedObject, hGame, kPo);
+    const bool u = HookGot("glUseProgram", &h_glUseProgram, &o_glUseProgram);
+    const bool f = HookGot("glUniform4fv", &h_glUniform4fv, &o_glUniform4fv);
+    pspc::SetHooked(u && f);
+    SET_TO(g_fxObj, aml->GetSym(hGame, "g_fx"));
+    SET_TO(g_fxSet, aml->GetSym(hGame, "_ZN4Fx_c12SetFxQualityE12FxQuality_e"));
+    SET_TO(g_fxGet, aml->GetSym(hGame, "_ZN4Fx_c12GetFxQualityEv"));
+    PS_FileLog("ped shadow: hooks DoShadowThisFrame=%d StoreRealTimeShadow=%d StoreShadowForPedObject=%d glUseProgram=%d glUniform4fv=%d | FX quality g_fx=%p set=%p get=%p",
+               (int)a, (int)b, (int)c, (int)u, (int)f, g_fxObj, (void*)g_fxSet, (void*)g_fxGet);
+}
+
 DECL_HOOKv(RenderScene, bool b)
 {
+    FxQualityTick();                                         // 1.6.19
     g_sceneCalls.fetch_add(1, std::memory_order_relaxed);   // gameplay detection (see OnFrame)
     Scene_PostEvent(PS_EV_BEFORE_SCENE);
     RenderScene(b);
@@ -1017,6 +1078,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     else PS_FileLog("RenderScene not found - effects / menu button are shown everywhere (no gameplay detection)");
     g_sceneHooked = aml->GetSym(hGame, "_Z11RenderSceneb") != 0;
     SetupBufferHooks();
+    SetupPedShadowHooks(hGame);                              // 1.6.19
     if (Scene_Init([](const char* n) -> void* { return (void*)aml->GetSym(s_hGame, n); }))
     {
         if (aml->GetSym(hGame, "_Z25RQ_Command_rqTargetSelectRPc")) HOOKSYM(RQ_Command_rqTargetSelect, hGame, "_Z25RQ_Command_rqTargetSelectRPc");

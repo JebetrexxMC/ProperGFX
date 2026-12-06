@@ -441,7 +441,7 @@ void World_OnShaderSelected()
     int state = 0;
     {   // 1.6.15: the game renders the player / car real-time shadow into a small square texture with the same shaders
         GLint vp[4] = { 0, 0, 0, 0 }; glGetIntegerv(GL_VIEWPORT, vp);
-        if (vp[2] > 0 && vp[2] == vp[3] && vp[2] <= 512) state = 2;
+        if (vp[2] > 0 && vp[2] == vp[3] && vp[2] <= 2048) state = 2;   // 1.6.19: up to 2048 - shadow mods with Low / Medium / High resolution enlarge this pass
     }
     if (state == 0 && (g_SH[0] > 0.f || g_C[0] + g_C[1] > 0.f))
     {

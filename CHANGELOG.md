@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.19
+
+- Peds and the player now cast their real animated body into the mod's shadow map (skinned caster from the game's own bone matrices). This fixes the thin, pixelated figure shadow.
+- Rockstar's own player and ped shadow (the flickering real-time texture and the blob fallback) is turned off while the mod's ped shadow is working. The same three functions libRealShadowSun hooks are used: StoreRealTimeShadow, StoreShadowForPedObject and CRealTimeShadowManager::DoShadowThisFrame. If the skinned caster fails on a GPU, the game keeps its own shadow so nothing goes missing.
+- New option Shadow > PedShadows (menu: "Peds / player cast their real shape"). Turn it off to go back to Rockstar's ped shadow.
+- New option Shadow > FxQualityVeryHigh (menu: "Game FX quality Very High"). It sets the game's FX quality to Very High like Simple Shadows by Dzeko, so every pedestrian gets Rockstar's real-time shadow. The previous value is restored when you turn it off.
+- Rockstar's shadow pass is now detected up to 2048 px, so shadow mods with Low / Medium / High resolution (Shadow AML) no longer get mod effects drawn into that pass. That could cause flicker.
+- Floating menu button: icon only. The clock, the fps / ms number and the white outline are gone, and it stays black when pressed (no green).
+
 ## 1.6.18 - shadows follow the real shape and movement of trees, plants and flags
 
 - Tree, palm, grass, bush, flag and cable shadows now sway with the wind. The game's tree and plant shader moves the leaves with the wind, but the shadow pass drew them standing still, so the shadow no longer matched the leaves. The shadow pass now applies the same wind sway (same time, strength, gusts and direction), so leaves, trunks, grass and flags cast a shadow that matches their shape and moves with them. Both 32-bit (2.00) and 64-bit (2.10).

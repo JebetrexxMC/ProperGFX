@@ -4,6 +4,7 @@
 #include "ps_replay_guard.h"
 #include "ps_log.h"
 #include "ps_wind.h"
+#include "ps_pedcast.h"
 #include <GLES2/gl2ext.h>
 #include <math.h>
 #include <string.h>
@@ -46,6 +47,7 @@ struct ShadowState
     std::vector<Draw> draws;
     std::vector<FboInfo> fbos;                         // per render target seen during the capture frame (the main scene = the one with the most world draws)
     std::vector<CEntry*> list; uint32_t captureId = 0;
+    GLint mainFbo = 0;                                 // 1.6.19: render target of the main scene (ped casters drawn into it only)
     std::vector<CEntry> temp;                          // 1.4.6: this capture's non-cacheable casters (dynamic buffers)
     const int* atFunc = nullptr; const float* atRef = nullptr; bool bufTracking = false;
     std::unordered_map<GLuint, PInfo> progs;
@@ -286,6 +288,7 @@ void Commit()
     G.stats.otherTargets = 0;
     for (const FboInfo& f : G.fbos) if (&f != main) G.stats.otherTargets += f.n;
     if (main->haveCam) { memcpy(G.cam, main->cam, sizeof(G.cam)); G.haveCam = true; }
+    G.mainFbo = main->id;
     ++G.captureId;
     G.temp.reserve(G.draws.size());
     for (const Draw& d : G.draws)
@@ -488,7 +491,8 @@ void Replay()
     BeginTarget(G.fbo, res, vp);
     int rej = 0, errs = 0;
     const int kMaxReplay = G.s.shadowCasters < 200 ? 200 : (G.s.shadowCasters > 5000 ? 5000 : G.s.shadowCasters);   // 1.6.13 per-preset budget
-    const int drawn = DrawCasters(vp, R, kMaxReplay, rej, errs);
+    int drawn = DrawCasters(vp, R, kMaxReplay, rej, errs);
+    if (G.s.pedShadows == 1) { drawn += pspc::Replay(vp, G.mainFbo, G.cam, R * 1.5f); glUseProgram(G.rp.id); glUniformMatrix4fv(G.rp.uLVP, 1, GL_FALSE, vp); }   // 1.6.19
     // ---- 1.6.15 far map ----
     const float R2 = G.s.shadowFarDist;
     bool farOn = R2 > R * 1.4f && !G.farFailed;
@@ -511,6 +515,7 @@ void Replay()
             BeginTarget(G.fbo2, G.res2, vp2);
             const int b2 = G.s.shadowFarCasters < 200 ? 200 : (G.s.shadowFarCasters > 5000 ? 5000 : G.s.shadowFarCasters);
             G.drawn2 = DrawCasters(vp2, R2, b2, rej, errs);
+            if (G.s.pedShadows == 1) { G.drawn2 += pspc::Replay(vp2, G.mainFbo, G.cam, R2 * 1.5f); glUseProgram(G.rp.id); }   // 1.6.19
             memcpy(G.lvp2, vp2, sizeof(vp2)); memcpy(G.farSun, G.sunUsed, sizeof(G.farSun));
             G.R2 = R2; G.D2 = D2;
             G.bias2 = BiasNorm(R2, G.res2, elev, D2);
@@ -617,6 +622,30 @@ void Shadow_SetCaptureSource(int src) { G.stats.captureSource = src; }
 static float s_camNow[3] = { 0, 0, 0 }; static bool s_camHave = false;
 void Shadow_SetCameraPos(const float p[3]) { memcpy(s_camNow, p, sizeof(s_camNow)); s_camHave = true; }
 
+// 1.6.19: a skinned ped / player draw -> common/ps_pedcast.h (its real animated mesh casts; Rockstar's own ped shadow is off)
+static void RecordPed(GLuint prog, const PInfo& pi, int mode, int count, uintptr_t off)
+{
+    if ((mode != 0 && mode != 1) || count < 3) return;
+    GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
+    if (!dm) return;
+    const bool blend = glIsEnabled(GL_BLEND) != GL_FALSE;
+    if (blend && !pi.discard) return;                            // translucent ped parts (glasses) cast nothing
+    GLint ibo = 0; glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &ibo);
+    if (!ibo) return;
+    GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
+    float obj[16]; glGetUniformfv(prog, pi.obj, obj);
+    GLuint tex = 0;
+    if (pi.discard)
+    {
+        GLint prev = 0, t = 0; glGetIntegerv(GL_ACTIVE_TEXTURE, &prev);
+        if (prev != GL_TEXTURE0) glActiveTexture(GL_TEXTURE0);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &t);
+        if (prev != GL_TEXTURE0) glActiveTexture((GLenum)prev);
+        tex = (GLuint)t;
+    }
+    pspc::Record(prog, pi.aPos, pi.aUV, obj, (GLuint)ibo, mode == 1 ? GL_TRIANGLE_STRIP : GL_TRIANGLES, count, off, fb, pi.discard ? 0.5f : 0.f, tex);
+}
+
 void Shadow_RecordDraw(int mode, int count, uintptr_t off)
 {
     if (!G.capturing) return;
@@ -626,6 +655,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     GLint prog = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
     if (!prog) { ++G.stats.rejected; ++G.stats.rejNoProgram; return; }
     PInfo& pi = GetProg((GLuint)prog);
+    if (pi.bones >= 0 && pi.obj >= 0 && pi.aPos >= 0 && G.s.pedShadows == 1) { RecordPed((GLuint)prog, pi, mode, count, off); return; }   // 1.6.19
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
     // 1.6.9: peds (skinned, above) and vehicles already get Rockstar's own shadow, which SunShadows turns toward the sun -
     //   Shadow casts the world: buildings, houses, palm trees and all trees, fences, poles, props.
@@ -633,7 +663,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Every draw of a vehicle (wheels, windows,
     //   parts without the paint shader) and of a ped (weapons, hats) is skipped: Rockstar's own player / car shadow is the only one,
     //   no doubled shadow under CJ and the cars
-    if (G.kind == PS_SKIND_PED || (G.kind == PS_SKIND_VEHICLE && !G.s.shadowCastVehicles)) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    if ((G.kind == PS_SKIND_PED && G.s.pedShadows != 1) || (G.kind == PS_SKIND_VEHICLE && !G.s.shadowCastVehicles)) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome etc. do not write depth
     // 1.4.6: alpha test like the game (RQ_Command_rqSetAlphaTest state or a discarding shader). Tree leaves are blended + alpha-tested:
@@ -731,6 +761,7 @@ void Shadow_EndFrame()
     }
     G.shadowFrame = sh;
     G.capturing = sh || G.depthWanted;          // 1.6.1: the real DoF needs this frame's world draws every frame
+    if (G.capturing) pspc::BeginCapture();      // 1.6.19
     if (G.capturing) { G.draws.clear(); G.vcache.clear(); G.fbos.clear(); G.haveCam = G.haveDir = false; G.stats.rejected = 0; G.stats.seen = G.stats.rejNoProgram = 0; G.stats.rejBlend = G.stats.rejNoDepthWrite = G.stats.rejNoIndexBuffer = G.stats.rejVertexFormat = G.stats.rejNoShaderInfo = G.stats.rejMode = G.stats.rejDistance = G.stats.rejStale = 0; }
 }
 
@@ -900,7 +931,7 @@ void Shadow_ContextLost()
 {
     bool failed = G.failed; PSSettings s = G.s; const int* af = G.atFunc; const float* ar = G.atRef; bool bt = G.bufTracking;
     G = ShadowState(); G.failed = failed; G.s = s; G.atFunc = af; G.atRef = ar; G.bufTracking = bt;
-    g_buf.clear(); g_bufBig.clear(); psrg::Clear();
+    g_buf.clear(); g_bufBig.clear(); psrg::Clear(); pspc::ContextLost();   // 1.6.19 ped casters
     Note("context lost - rebuilding");
 }
 

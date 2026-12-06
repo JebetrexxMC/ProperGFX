@@ -255,32 +255,16 @@ inline bool ResetGlyph(const char* id)
 // ---------------------------------------------------------------- status-bar pill (the floating button; the screenshot's arrow points at the
 // viewer's status bar: clock, a monitor icon and the frame rate on a black strip with a red end cap)
 struct Pill { ImVec2 mn, mx; };
-inline Pill MeasurePill(float side, const char* clock, const char* fps, bool collapsed)
+// 1.6.19: the button is the mod icon only - no clock, no frame-rate / ms numbers, no white outline, and it stays black when pressed
+inline Pill MeasurePill(float side, const char*, const char*, bool)
 {
-    Pill p; p.mn = ImVec2(0, 0);
-    if (collapsed) { p.mx = ImVec2(side, side); return p; }
-    const float pad = side * 0.22f;
-    float w = pad + ImGui::CalcTextSize(clock).x + pad + side * 0.85f + pad + ImGui::CalcTextSize(fps).x + pad + side * 0.12f;
-    p.mx = ImVec2(w, side);
-    return p;
+    Pill p; p.mn = ImVec2(0, 0); p.mx = ImVec2(side, side); return p;
 }
-// draws text parts; the caller draws the monitor/mod icon at the returned centre
-inline ImVec2 DrawPill(ImDrawList* dl, ImVec2 mn, ImVec2 mx, const char* clock, const char* fps, bool collapsed, bool active, float a)
+inline ImVec2 DrawPill(ImDrawList* dl, ImVec2 mn, ImVec2 mx, const char*, const char*, bool collapsed, bool, float a)
 {
-    const float side = mx.y - mn.y, pad = side * 0.22f;
-    ImU32 bg = U(active ? C(0.10f, 0.20f, 0.09f) : C(0.f, 0.f, 0.f), a * (collapsed ? 0.70f : 0.88f));
-    dl->AddRectFilled(mn, mx, bg, side * 0.10f);
-    dl->AddRect(mn, mx, U(active ? GreenCheck() : C(0.35f, 0.35f, 0.35f), a * 0.9f), side * 0.10f, 0, fmaxf(1.f, side * 0.04f));
-    if (collapsed) return ImVec2((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
-    const float fy = mn.y + (side - ImGui::GetFontSize()) * 0.5f;
-    float x = mn.x + pad;
-    dl->AddText(ImVec2(x, fy), U(C(1, 1, 1), a), clock);
-    x += ImGui::CalcTextSize(clock).x + pad;
-    ImVec2 ic(x + side * 0.42f, (mn.y + mx.y) * 0.5f);
-    x += side * 0.85f + pad;
-    dl->AddText(ImVec2(x, fy), U(C(1, 1, 1), a), fps);
-    dl->AddRectFilled(ImVec2(mx.x - side * 0.12f, mn.y + side * 0.12f), ImVec2(mx.x - side * 0.03f, mx.y - side * 0.12f), U(C(0.90f, 0.10f, 0.10f), a));   // red end cap
-    return ic;
+    const float side = mx.y - mn.y;
+    dl->AddRectFilled(mn, mx, U(C(0.f, 0.f, 0.f), a * (collapsed ? 0.70f : 0.88f)), side * 0.10f);
+    return ImVec2((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
 }
 
 // ---------------------------------------------------------------- 1.6.9 trainer widgets (the "TRAINER SETUP" menu of the reference screenshot)

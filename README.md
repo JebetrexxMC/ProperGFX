@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.18 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.19 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,15 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.19
+
+- Peds and the player now cast their real animated body into the mod's shadow map (skinned caster from the game's own bone matrices). This fixes the thin, pixelated figure shadow.
+- Rockstar's own player and ped shadow (the flickering real-time texture and the blob fallback) is turned off while the mod's ped shadow is working. The same three functions libRealShadowSun hooks are used: StoreRealTimeShadow, StoreShadowForPedObject and CRealTimeShadowManager::DoShadowThisFrame. If the skinned caster fails on a GPU, the game keeps its own shadow so nothing goes missing.
+- New option Shadow > PedShadows (menu: "Peds / player cast their real shape"). Turn it off to go back to Rockstar's ped shadow.
+- New option Shadow > FxQualityVeryHigh (menu: "Game FX quality Very High"). It sets the game's FX quality to Very High like Simple Shadows by Dzeko, so every pedestrian gets Rockstar's real-time shadow. The previous value is restored when you turn it off.
+- Rockstar's shadow pass is now detected up to 2048 px, so shadow mods with Low / Medium / High resolution (Shadow AML) no longer get mod effects drawn into that pass. That could cause flicker.
+- Floating menu button: icon only. The clock, the fps / ms number and the white outline are gone, and it stays black when pressed (no green).
 
 ## 1.6.18 - shadows follow the real shape and movement of trees, plants and flags
 

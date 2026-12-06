@@ -76,7 +76,7 @@ static const Field kFields[] = {
     F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "MinElevation", shadowMinElev) F("Shadow", "MaxElevation", shadowMaxElev) F("Shadow", "MoonMaxElevation", shadowMoonMaxElev) B("Shadow", "ShadowsAtNight", shadowNight) F("Shadow", "NightStrength", shadowNightStrength) F("Shadow", "SunSmoothing", sunSmoothing)
     B("Shadow", "ShowDebug", shadowDebug)
     E("Shadow", "Method", shadowMethod, PS_ShadowMethodNames, 2) B("Shadow", "HalfResMask", shadowMaskHalf)
-    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles)
+    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles) I("Shadow", "PedShadows", pedShadows) B("Shadow", "FxQualityVeryHigh", fxVeryHigh)
     F("Shadow", "Tint", shadowTint) F("Shadow", "TintR", shadowTintR) F("Shadow", "TintG", shadowTintG) F("Shadow", "TintB", shadowTintB)
     B("Shadow", "PCSS", shadowPcss) B("Shadow", "SoftMaskBlur", shadowBlurOn) I("Shadow", "Cascades", shadowCascades)
     B("Deferred", "Enabled", deferredOn) B("Deferred", "HalfRes", deferredHalf)
@@ -141,6 +141,7 @@ static void Sanitize(PSSettings& s)
     s.contactLength = clampf(s.contactLength, 0.1f, 3.f); s.contactStrength = clampf(s.contactStrength, 0.f, 1.f);
     clampDN(s.volFogDensity, 0.f, 2.f); s.volFogFalloff = clampf(s.volFogFalloff, 0.02f, 2.f); s.volGodrays = clampf(s.volGodrays, 0.f, 2.f);
     s.headlightStrength = clampf(s.headlightStrength, 0.f, 2.f);
+    s.pedShadows = s.pedShadows ? 1 : 0;   // 1.6.19
     s.pbrSkyBlend = clampf(s.pbrSkyBlend, 0.f, 1.f); s.auroraStrength = clampf(s.auroraStrength, 0.f, 2.f);
     s.ssrStrength = clampf(s.ssrStrength, 0.f, 1.f); s.ssrDry = clampf(s.ssrDry, 0.f, 1.f);
     s.puddles = clampf(s.puddles, 0.f, 1.f); s.ripples = clampf(s.ripples, 0.f, 1.f);

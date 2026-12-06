@@ -346,7 +346,7 @@ void World_OnShaderSelected()
     }
     // 1.6.15: no 2x detail on translucent / no-depth-write draws (clouds, sky, glass): it drew circle / arc lines into the sky
     int state = 0;     // 1 = translucent (no detail), 2 = 1.6.15 small square off-screen pass (Rockstar's player / car shadow texture): nothing of ours
-    { GLint vp[4] = { 0, 0, 0, 0 }; glGetIntegerv(GL_VIEWPORT, vp); if (vp[2] > 0 && vp[2] == vp[3] && vp[2] <= 512) state = 2; }
+    { GLint vp[4] = { 0, 0, 0, 0 }; glGetIntegerv(GL_VIEWPORT, vp); if (vp[2] > 0 && vp[2] == vp[3] && vp[2] <= 2048) state = 2; }   // 1.6.19: up to 2048 - shadow mods with Low / Medium / High resolution enlarge this pass
     if (state == 0 && g_C[0] + g_C[1] > 0.f) { GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm); if (glIsEnabled(GL_BLEND) || !dm) state = 1; }
     if ((GLuint)prog == g_lastProg && g_lastGen == g_gen && state == g_lastState)               // same shader, nothing changed: skip the map lookup
     {
