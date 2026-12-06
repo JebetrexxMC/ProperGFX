@@ -1,6 +1,5 @@
 #include "ps_ui.h"
 #include "ps_sound.h"
-#include "ps_perf_overlay.h"
 #include "ps_log.h"
 #include "ps_livelog.h"
 #include "ps_fx.h"
@@ -646,12 +645,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Port of prod80's Technicolor 3 strip (MIT). Needs ColorGrading on.");
         FeatureEnd();
     }
-    if (FeatureBegin("PerformanceOverlay - FPS, 1% low, frame-time graph", &s.perfOverlay, true))
-    {
-        { static const char* corners[] = { "Top left", "Top right", "Bottom left", "Bottom right" }; Combo("Corner", &s.perfCorner, corners, 4); }
-        Note("FPS, 1% low, average / worst frame time, a frame-time graph, CPU temperature and free RAM. No root needed; lines Android does not allow are hidden.");
-        FeatureEnd();
-    }
     if (FeatureBegin("Underwater", &s.underwater))
     {
         SliderF("Strength", &s.underwaterStrength, 0.f, 1.f);
@@ -1208,7 +1201,6 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
         dl->AddText(ImVec2(p0.x + 4, p0.y + 2), IM_COL32(255, 255, 255, 255), s.shadowMethod == 0 ? "shadow mask" : "shadow map");
     }
     if (s.logOverlay) pslive::DrawOverlay(s.enabled && s.windOn, s.enabled && s.shadows, W, H, g_fontPx);
-    if (s.perfOverlay) psperf::Draw(ImGui::GetIO().DeltaTime, W, H, s.perfCorner, g_fontPx);
     if (s.showButton) DrawButton(s, W, H, st);
     else { std::lock_guard<std::mutex> l(g_mx); g_rects[0].valid = false; }
 

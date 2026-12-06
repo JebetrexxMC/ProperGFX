@@ -1449,12 +1449,12 @@ void main(){
   // a surface that faces away from the sun IS in shadow (single-sided facades have no back side in the map),
   // only where the cascades reach; back faces at half strength (the game's lighting already darkened them)
   float cov = e0 < 1.0 ? 1.0 : (eLast >= 1.0 ? 0.0 : 1.0 - smoothstep(uShade.z, 1.0, eLast));
-  // 1.4.8: only with the sun reasonably high. With a low sun (morning / evening) every gentle slope turned away from it went
-  // fully dark - whole hillsides and roads in shadow with no object casting it. Low sun: the map's real shadows only.
-  v = mix(v, 0.0, (1.0 - smoothstep(-0.25, 0.0, ndl)) * cov * smoothstep(0.15, 0.35, uSun.z));
-  v = mix(1.0, v, mix(0.5, 1.0, smoothstep(-0.25, 0.25, ndl)));
+  // 1.4.8 / 1.6.15: back faces go dark with any sun above ~6 deg (1.4.8 needed > 20 deg and the result was then halved, so walls
+  // and the far side of buildings / hills never showed a shadow). Very low sun is eased to 55 % so gentle slopes do not turn black.
+  v = mix(v, 0.0, (1.0 - smoothstep(-0.12, 0.04, ndl)) * cov * mix(0.55, 1.0, smoothstep(0.1, 0.35, uSun.z)));
   if (water) v = mix(1.0, v, 0.5);
-  if (uFog.y > 0.0) v = mix(v, 1.0, clamp((dist - uFog.x) * uFog.y, 0.0, 1.0)); // the game already fogged this pixel
+  // 1.6.15: fade only where the fog is thick (was linear from the fog start: far shadows disappeared long before the fog was visible)
+  if (uFog.y > 0.0) { float fg = clamp((dist - uFog.x) * uFog.y, 0.0, 1.0); v = mix(v, 1.0, fg * fg * fg); }
   v = mix(v, 1.0, clamp(UnderWaterness, 0.0, 1.0));                                // camera under water: no sun shadows
   float shade = (1.0 - v) * uShade.x;
   vec3 shadowCol = uTint * uShade.y;                                                // tint 0 = plain darkening

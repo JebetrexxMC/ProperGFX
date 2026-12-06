@@ -23,10 +23,11 @@ GLuint g_lastProg = 0; unsigned g_lastGen = 0;
 float g_A[4] = { 0, 0, 0, 0 };
 float g_B[4] = { 0, 0, 0, 0 };
 float g_C[4] = { 0, 0, 0, 0 };
+bool g_lastTranslucent = false;
 float g_LVP[16] = {0}; float g_SH[4] = {0, 0, 0, 0}; float g_TINT[4] = {1, 1, 1, 0};     // shadow receiver uniforms (zero = shadows off)
 unsigned g_gen = 1, g_frame = 1, g_bindFrame = 0;
 
-struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1, locTint = -1; unsigned gen = 0;
+struct ProgInfo { GLint locA = -1, locB = -1, locC = -1, locLVP = -1, locSh = -1, locMap = -1, locTint = -1; unsigned gen = 0; bool translucent = false;
                   // SAShaderL-compatible uniforms, when a (user-edited) game shader declares them
                   GLint sv = -1, tm = -1, gts = -1, uw = -1, rw = -1, fc = -1, em = -1; bool sasl = false; unsigned saslFrame = 0; };
 ProgInfo* g_lastPi = nullptr;
@@ -148,7 +149,7 @@ bool World_PatchPixelSource(unsigned flags, const char* src, std::string& out, b
             "mediump float ps_l0 = dot(diffuseColor.xyz, vec3(0.299, 0.587, 0.114));\n"
             "mediump float ps_l1 = dot(texture2D(Diffuse, ps_du).xyz, vec3(0.299, 0.587, 0.114));\n"
             "mediump float ps_l2 = dot(texture2D(Diffuse, ps_du + vec2(0.0035)).xyz, vec3(0.299, 0.587, 0.114));\n"
-            "mediump float ps_dk = 1.0 - clamp(Out_FogAmt * 2.5, 0.0, 1.0);\n"
+            "mediump float ps_dk = (1.0 - clamp(Out_FogAmt * 2.5, 0.0, 1.0)) * smoothstep(0.93, 1.0, diffuseColor.a)" + std::string(out.find("Out_Color") != std::string::npos ? " * smoothstep(0.93, 1.0, Out_Color.a)" : "") + ";\n"
             "fcolor.xyz *= clamp(1.0 + ((ps_l1 - ps_l0) * PS_C.x * 0.8 + (ps_l1 - ps_l2) * PS_C.y * 2.5) * ps_dk, 0.6, 1.45); }\n"))
     { any = true; detailIn = true; }
     // 5) wet world (+ optional cel) right before the final write. 3D / fogged shaders only: never touches HUD/2D.
@@ -343,7 +344,10 @@ void World_OnShaderSelected()
         glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, Shadow_Texture()); glActiveTexture((GLenum)prevUnit);
         g_bindFrame = g_frame;
     }
-    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen)               // same shader, nothing changed: skip the map lookup
+    // 1.6.15: no 2x detail on translucent / no-depth-write draws (clouds, sky, glass): it drew circle / arc lines into the sky
+    bool translucent = false;
+    if (g_C[0] + g_C[1] > 0.f) { GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm); translucent = glIsEnabled(GL_BLEND) || !dm; }
+    if ((GLuint)prog == g_lastProg && g_lastGen == g_gen && translucent == g_lastTranslucent)               // same shader, nothing changed: skip the map lookup
     {
         if (g_lastPi && g_lastPi->sasl) ApplySasl(*g_lastPi);
         return;
@@ -366,15 +370,15 @@ void World_OnShaderSelected()
         it = g_progs.emplace((GLuint)prog, pi).first;
     }
     ProgInfo& pi = it->second;
-    g_lastProg = (GLuint)prog; g_lastGen = g_gen; g_lastPi = &pi;
+    g_lastProg = (GLuint)prog; g_lastGen = g_gen; g_lastPi = &pi; g_lastTranslucent = translucent;
     if (pi.sasl) ApplySasl(pi);
-    if (pi.gen == g_gen) return;
+    if (pi.gen == g_gen && pi.translucent == translucent) return;
     if (pi.locA >= 0) glUniform4fv(pi.locA, 1, g_A);
     if (pi.locB >= 0) glUniform4fv(pi.locB, 1, g_B);
-    if (pi.locC >= 0) glUniform4fv(pi.locC, 1, g_C);
+    { static const float kZero[4] = { 0, 0, 0, 0 }; if (pi.locC >= 0) glUniform4fv(pi.locC, 1, translucent ? kZero : g_C); }
     if (pi.locLVP >= 0) glUniformMatrix4fv(pi.locLVP, 1, GL_FALSE, g_LVP);
     if (pi.locSh >= 0) glUniform4fv(pi.locSh, 1, g_SH);
     if (pi.locMap >= 0) glUniform1i(pi.locMap, 3);
     if (pi.locTint >= 0) glUniform4fv(pi.locTint, 1, g_TINT);
-    pi.gen = g_gen;
+    pi.gen = g_gen; pi.translucent = translucent;
 }

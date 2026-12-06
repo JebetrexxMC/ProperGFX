@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.14 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.15 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,15 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.15 - shadows on walls and far away, shadows sit on their caster, no cloud lines with 2x detail, overlay removed
+* **Shadows on the side of buildings and hills (32-bit)**: the receiver faded the shadow to zero on any surface that faced away from the sun, and the game's prelit buildings, roads and terrain have no vertex normal. Walls, the shaded side of houses and slopes therefore never got a shadow, only flat ground did. The receiver now rebuilds the face normal from screen derivatives (the way Real Shadow Sun 2.7 does it), and a surface that faces away from the sun is in shadow. The strength is `[DynamicShadow] BackfaceShadow` (default 0.85). It is eased at a very low sun so gentle slopes do not turn black at sunrise and sunset. Alpha-tested foliage is not affected.
+* **Shadow position fixed (32-bit)**: the constant depth bias was large, so shadows started a few decimetres away from the foot of poles, walls, cars and people. The receiver now uses the receiver-plane depth gradient for each filter tap plus a slope term, and the constant bias is about 2.5x smaller. Shadows now touch their caster, without acne on walls or slopes.
+* **Shadows stay visible far away (32-bit)**: a second, far shadow map (cascade 2) covers `[DynamicShadow] FarDistance` metres around the camera (Low 160, Medium 220, High 300; Teni HD's stencil shadows reach 300 m). The near map blends into it over its outer 15 %. The far map is redrawn every second shadow frame, or right away when the sun moves. Its size and caster budget are `FarResolution` and `FarMaxCasters`; `FarDistance = 0` turns it off. Fog now only fades shadows where it is thick, instead of from the fog start. Casters up to 120 m outside a map square (was 80 m) still cast into it.
+* **64-bit deferred shadows**: back faces are now shadowed with any sun above about 6 degrees. Before, this needed more than 20 degrees and the result was halved. The fog fade is weaker in the same way as on 32-bit.
+* **Circle / arc lines in the clouds with 2x detail textures (both builds)**: DetailTextures tiled the cloud and sky textures 2x. Their soft, clamped edges then showed as thin arc and circle lines across the sky, and the tonemap made them stronger. Detail is no longer applied to blended or no-depth-write draws (clouds, sky, glass, particles), or to textures with soft alpha.
+* **PerformanceOverlay removed (both builds)**: the menu entry, the `[PerformanceOverlay]` ini keys and the code are gone. Old keys are ignored.
+* Research notes on Teni HD 2018, Real Shadow Sun and ZyZGfx64 are in `docs/RESEARCH_TeniHD_ZyZ.md`.
 
 ## 1.6.14 - the game's own player / vehicle shadows are back to normal, Dynamic Shadow can be turned off
 * **Broken / flickering CJ and car shadows fixed (both builds)**: the SunShadows module rewrote the game's own shadow vectors (length, width, offset) every frame to follow our clamped sun / moon. That changed the shape of the vehicle and player shadows and made them flicker. SunShadows is removed completely, together with the hook on the game's real-time shadow manager. The game's own shadows are now exactly the same as without the mod. Old `[SunShadows]` ini keys are ignored.
@@ -139,7 +148,6 @@ Not touched: the loading screens, the neon join and < Spawn >.
 * **[VisualEnhance] (both builds)**: an edge-aware denoise followed by midtone luminance clarity, for a "DLSS 5-style" clean and crisp look on any phone GPU. It is an independent algorithm, not NVIDIA DLSS: DLSS 5, Streamline and the DLSS5 tools need an RTX GPU on Windows. Settings: Clarity, Denoise, Radius.
 * **New tonemappers (both builds)**: AgX and PBR Neutral, ported from Google Filament (Apache-2.0). Credits are in `THIRD_PARTY_NOTICES.md`.
 * **TAA (64-bit)**: the history is now read with a 9-tap Catmull-Rom filter, so still surfaces no longer soften over time. The technique comes from dlss5-video-player (MIT).
-* **[PerformanceOverlay] (both builds)**: a FrameScope / FrameX-style readout showing FPS, 1% low, average and worst frame time, a frame-time graph, CPU temperature and free RAM. It can sit in any corner and needs no root.
 * Not added: kernel / CPU governor tweaks (android-kernel-tweaker, RvKernel-Manager, arter97 kernels). They need root and a custom kernel, which a game mod cannot change. LibertyRecomp (GTA IV, GPL-3.0) code was not copied.
 * Tests: `tools/glsl_validate.py` now also compiles the 32-bit final composite (640 variants including the new tonemappers / enhance). `host_variant_test` covers the new features.
 

@@ -70,7 +70,6 @@ static const Field kFields[] = {
     F("ColorBalance", "HighlightsR", cbH[0]) F("ColorBalance", "HighlightsG", cbH[1]) F("ColorBalance", "HighlightsB", cbH[2])
     B("Technicolor", "Enabled", techOn) F("Technicolor", "Strength", techStrength) F("Technicolor", "ColorStrength", techColor)
     F("Technicolor", "Brightness", techBright) F("Technicolor", "Saturation", techSat)
-    B("PerformanceOverlay", "Enabled", perfOverlay) I("PerformanceOverlay", "Corner", perfCorner)
     B("ImprovedZFighting", "Enabled", zfix) F("ImprovedZFighting", "NearClip", nearClip)
     B("Shadow", "Enabled", shadows) F("Shadow", "Strength", shadowStrength) I("Shadow", "Resolution", shadowRes)
     F("Shadow", "Distance", shadowDist) I("Shadow", "UpdateEvery", shadowEvery) F("Shadow", "Softness", shadowSoft)
@@ -155,7 +154,6 @@ static void Sanitize(PSSettings& s)
     s.tmStrength = clampf(s.tmStrength, 0.f, 1.f); s.tmWhite = clampf(s.tmWhite, 0.5f, 8.f); s.tmContrast = clampf(s.tmContrast, 0.6f, 1.6f); s.tmSaturation = clampf(s.tmSaturation, 0.f, 2.f);
     for (int i = 0; i < 3; ++i) { s.cbS[i] = clampf(s.cbS[i], -1.f, 1.f); s.cbM[i] = clampf(s.cbM[i], -1.f, 1.f); s.cbH[i] = clampf(s.cbH[i], -1.f, 1.f); }
     s.techStrength = clampf(s.techStrength, 0.f, 1.f); s.techColor = clampf(s.techColor, 0.f, 1.f); s.techBright = clampf(s.techBright, 0.5f, 1.5f); s.techSat = clampf(s.techSat, 0.f, 1.5f);
-    s.perfCorner = s.perfCorner < 0 || s.perfCorner > 3 ? 1 : s.perfCorner;
     s.look = s.look < 0 ? 0 : (s.look >= PS_LookCount ? 0 : s.look);
     s.gradePreset = s.gradePreset < 0 ? 0 : (s.gradePreset >= PS_GradeCount ? 0 : s.gradePreset);
     s.targetFps = s.targetFps ? 1 : 0;

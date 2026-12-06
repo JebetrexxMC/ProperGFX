@@ -45,6 +45,8 @@ void   Shadow_OnBufferWrite(GLenum target);
 void   Shadow_OnBufferDelete(GLsizei n, const GLuint* ids);                                      // at swap: replays the capture (GL state must be saved by the caller)
 void   Shadow_Uniforms(float lightVP[16], float params[4]);    // values for the object shaders (zero = shadows off)
 GLuint Shadow_Texture();
+void   Shadow_UniformsExt(float x[16]);                        // 1.6.15: PS_Shadow2, PS_ShadowN, PS_ShadowCam, PS_Casc (far map, back faces)
+GLuint Shadow_Texture2();                                      // 1.6.15: far map (0 = none)
 uint32_t Shadow_FrameId();
 bool   Shadow_SetGuardFailed(bool failed);
 void   Shadow_ClearProgramCache();                             // GL program ids may be recycled

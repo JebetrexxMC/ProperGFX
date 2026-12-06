@@ -63,6 +63,10 @@ struct ShadowState
     GLuint camProg = 0, camFbo = 0, camTex = 0, camRb = 0; int camW = 0, camH = 0; GLint cuView = -1, cuProj = -1, cuObj = -1, cuTex = -1, cuAlpha = -1, cuUv = -1;
     // result for the receivers
     bool ready = false; float lvp[16] = {0}; float biasNorm = 0.f, texel = 0.f, fade = 0.f;
+    float R1 = 60.f, camLS[3] = {0, 0, 0}, backface = 0.f;
+    // 1.6.15 far map (cascade 2, Real Shadow Sun / ZyZ style): same light rotation, bigger square around the camera, redrawn every 2nd shadow frame
+    GLuint fbo2 = 0, colorTex2 = 0, depthRb2 = 0; int res2 = 0; bool ready2 = false, farFailed = false;
+    float lvp2[16] = {0}; float bias2 = 0.f, texel2 = 0.f, R2 = 0.f, D2 = 0.f, farSun[3] = {0, 0, 0}; uint32_t farTick = 0; int drawn2 = 0;
     int glErrors = 0;
     PSShadowStats stats;
 };
@@ -142,34 +146,40 @@ bool EnsureProgram()
     return true;
 }
 
-bool EnsureTarget(int res)
+bool MakeTarget(GLuint& fbo, GLuint& tex, GLuint& rb, int& cur, int res, GLenum unit)
 {
-    if (G.fbo && G.res == res) return true;
-    if (G.fbo) glDeleteFramebuffers(1, &G.fbo);
-    if (G.colorTex) glDeleteTextures(1, &G.colorTex);
-    if (G.depthRb) glDeleteRenderbuffers(1, &G.depthRb);
-    G.fbo = G.colorTex = G.depthRb = 0;
-    glGenTextures(1, &G.colorTex);
-    glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, G.colorTex);
+    if (fbo && cur == res) return true;
+    if (fbo) glDeleteFramebuffers(1, &fbo);
+    if (tex) glDeleteTextures(1, &tex);
+    if (rb) glDeleteRenderbuffers(1, &rb);
+    fbo = tex = rb = 0; cur = 0;
+    glGenTextures(1, &tex);
+    glActiveTexture(unit);
+    glBindTexture(GL_TEXTURE_2D, tex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, res, res, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenRenderbuffers(1, &G.depthRb);
-    glBindRenderbuffer(GL_RENDERBUFFER, G.depthRb);
+    glGenRenderbuffers(1, &rb);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, res, res);
-    glGenFramebuffers(1, &G.fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, G.colorTex, 0);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, G.depthRb);
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
     GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    G.res = res;
+    cur = res;
     if (st != GL_FRAMEBUFFER_COMPLETE) { PS_Log("shadow FBO %d incomplete 0x%x", res, st);
-        if (res > 512) { G.res = 0; return EnsureTarget(res / 2); }   // 1.6.11: smaller map instead of switching Shadow off
-        G.failed = true; Note("shadow render target unsupported"); return false; }
+        if (res > 512) return MakeTarget(fbo, tex, rb, cur, res / 2, unit);   // 1.6.11: smaller map instead of switching Shadow off
+        cur = 0; return false; }
     return true;
+}
+
+bool EnsureTarget(int res)
+{
+    if (MakeTarget(G.fbo, G.colorTex, G.depthRb, G.res, res, GL_TEXTURE3)) return true;
+    G.failed = true; Note("shadow render target unsupported"); return false;
 }
 
 PInfo& GetProg(GLuint prog)
@@ -265,6 +275,109 @@ void Commit()
     G.stats.cacheSize = 0; G.stats.cacheKept = 0;
 }
 
+// 1.6.15: one caster pass into the bound target (used for the near and the far map)
+int DrawCasters(const float vp[16], float R, int budget, int& rej, int& errs)
+{
+    GLuint curVbo = 0xffffffffu, curIbo = 0xffffffffu, curTex = 0xffffffffu, curUvVbo = 0xffffffffu;
+    bool uvOn = false;
+    std::unordered_map<GLuint, GLint> iboSize, vboSize;
+    const float reach = R * 1.5f + 160.f;                      // objects can be large: generous distance cull
+    int drawn = 0, fromCache = 0;
+    // 1.6.13 light-space cull: a caster whose origin is far outside the shadow map square cannot throw a shadow into it
+    // 1.6.15: 120 m margin (was 80): tall buildings / hills just outside the square cast long shadows into it
+    const float lsLim = 1.f + 120.f / (R > 10.f ? R : 10.f);
+    psrg::IsolateAttribs(1, 8);                                  // 1.6.1: the game's other attributes must not be fetched for our draws
+    for (CEntry* ep : G.list)
+    {
+        CEntry& e = *ep; const Draw& d = e.d;
+        if (drawn >= budget) break;
+        const bool fresh = e.seenCapture == G.captureId;           // drawn by the game this frame (otherwise: remembered)
+        const float dx = d.obj[12] - G.cam[0], dy = d.obj[13] - G.cam[1], dz = d.obj[14] - G.cam[2];
+        if (dx * dx + dy * dy + dz * dz > reach * reach) { ++rej; ++G.stats.rejDistance; continue; }
+        {
+            const float lx = vp[0] * d.obj[12] + vp[4] * d.obj[13] + vp[8] * d.obj[14] + vp[12];
+            const float ly = vp[1] * d.obj[12] + vp[5] * d.obj[13] + vp[9] * d.obj[14] + vp[13];
+            if (fabsf(lx) > lsLim || fabsf(ly) > lsLim) { ++rej; ++G.stats.rejDistance; continue; }
+        }
+        if (G.bufTracking && (BufGen(d.pos.vbo) != d.vboGen || BufGen(d.ibo) != d.iboGen || (d.uv.vbo && BufGen(d.uv.vbo) != d.uvGen)))
+        { ++rej; ++G.stats.rejStale; if (!e.temp) e.dead = true; continue; }      // the buffer now holds something else
+        if (!glIsBuffer(d.pos.vbo) || !glIsBuffer(d.ibo)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
+        if (d.ibo != curIbo) { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, d.ibo); curIbo = d.ibo; }
+        auto it = iboSize.find(d.ibo);
+        if (it == iboSize.end()) { GLint sz = 0; glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &sz); it = iboSize.emplace(d.ibo, sz).first; }
+        if ((long long)d.off + (long long)d.count * 2 > it->second) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }      // stale / re-uploaded buffer: never read out of range
+        if (d.pos.vbo != curVbo) { glBindBuffer(GL_ARRAY_BUFFER, d.pos.vbo); curVbo = d.pos.vbo; }
+        auto vt = vboSize.find(d.pos.vbo);
+        if (vt == vboSize.end()) { GLint sz = 0; glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &sz); vt = vboSize.emplace(d.pos.vbo, sz).first; }
+        // a remembered caster whose buffers changed size was freed / re-used by the game for something else: forget it
+        if (fresh) { e.vboSize = vt->second; e.iboSize = it->second; }
+        else if (e.vboSize != vt->second || e.iboSize != it->second) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
+        // 1.6.1: every index of the draw must address a vertex inside the position buffer (1.6.0 crashed in the driver's vertex fetch)
+        if (d.maxIdx == -2 || (d.maxIdx >= 0 && !psrg::AttrFits(d.pos.ptr, d.pos.stride, d.pos.size, d.pos.type, d.maxIdx, vt->second))) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
+        if (d.maxIdx < 0 && !fresh && !G.bufTracking) { ++rej; ++G.stats.rejStale; continue; }   // unknown indices + no buffer tracking: only what the game drew this capture
+        const bool cut = d.alphaRef > 0.f;
+        if (cut && (!d.tex || !d.uv.vbo || d.uv.size <= 0 || (!fresh && !glIsTexture(d.tex)))) { ++rej; ++G.stats.rejStale; if (!fresh) e.dead = true; continue; }
+        if (cut && d.uv.vbo != d.pos.vbo)
+        {   // 1.6.1: the uv buffer is checked like the position buffer
+            if (!glIsBuffer(d.uv.vbo)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
+            auto ut = vboSize.find(d.uv.vbo);
+            if (ut == vboSize.end()) { glBindBuffer(GL_ARRAY_BUFFER, d.uv.vbo); curVbo = d.uv.vbo; GLint sz = 0; glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &sz); ut = vboSize.emplace(d.uv.vbo, sz).first; }
+            if (!psrg::AttrFits(d.uv.ptr, d.uv.stride, d.uv.size, d.uv.type, d.maxIdx, ut->second)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
+            if (d.pos.vbo != curVbo) { glBindBuffer(GL_ARRAY_BUFFER, d.pos.vbo); curVbo = d.pos.vbo; }
+        }
+        else if (cut && !psrg::AttrFits(d.uv.ptr, d.uv.stride, d.uv.size, d.uv.type, d.maxIdx, vt->second)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
+        glVertexAttribPointer(0, d.pos.size, d.pos.type, d.pos.norm != 0, d.pos.stride, (const void*)d.pos.ptr);
+        glEnableVertexAttribArray(0);
+        float alpha = 0.f, uvScale = 1.f;
+        if (cut)
+        {
+            if (d.uv.vbo != curVbo) { glBindBuffer(GL_ARRAY_BUFFER, d.uv.vbo); curVbo = d.uv.vbo; }
+            glVertexAttribPointer(1, d.uv.size, d.uv.type, d.uv.norm != 0, d.uv.stride, (const void*)d.uv.ptr);
+            glEnableVertexAttribArray(1); uvOn = true;
+            if ((d.uv.type == GL_SHORT || d.uv.type == GL_UNSIGNED_SHORT) && !d.uv.norm) uvScale = 1.f / 512.f;   // the game divides by 512.0
+            if (d.tex != curTex) { glBindTexture(GL_TEXTURE_2D, d.tex); curTex = d.tex; }
+            alpha = d.alphaRef;
+        }
+        else if (uvOn) { glDisableVertexAttribArray(1); uvOn = false; }
+        glUniform1f(G.rp.uAlpha, alpha);
+        glUniform1f(G.rp.uUvScale, uvScale);
+        glUniformMatrix4fv(G.rp.uObj, 1, GL_FALSE, d.obj);
+        glDrawElements(d.mode, d.count, GL_UNSIGNED_SHORT, (const void*)d.off);
+        ++drawn; if (!fresh) ++fromCache;
+        if ((drawn & 255) == 0) { if (glGetError() != GL_NO_ERROR) ++errs; }
+    }
+    (void)fromCache;
+    glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
+    return drawn;
+}
+
+void BeginTarget(GLuint fbo, int res, const float vp[16])
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, res, res);
+    glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_DITHER);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS); glDepthMask(GL_TRUE); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(1.f, 1.f, 1.f, 1.f); glClearDepthf(1.f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glUseProgram(G.rp.id);
+    glUniformMatrix4fv(G.rp.uLVP, 1, GL_FALSE, vp);
+    glUniform1i(G.rp.uTex, 0);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+float BiasNorm(float R, int res, float elev, float D)
+{
+    const float texelWorld = 2.f * R / (float)res;
+    // receivers without derivatives (old GPUs) still need a bias that covers flat ground at the current sun height: texel * cot(elevation).
+    // 1.6.15: smaller constant (was 0.12 + 1.3 texel); the shader adds a slope term and, with derivatives, uses 40 % of it + the
+    //   receiver-plane gradient, so shadows start at the foot of the caster instead of a few decimetres away
+    const float e = elev < 0.15f ? 0.15f : (elev > 1.f ? 1.f : elev);
+    float cot = sqrtf(1.f - e * e) / e; if (cot > 4.5f) cot = 4.5f;
+    const float biasMeters = (0.06f + texelWorld * (0.9f + 0.7f * cot)) * G.s.shadowBias;
+    return biasMeters * (0.5f / D);
+}
+
 void Replay()
 {
     G.stats.captured = (int)G.draws.size();
@@ -338,101 +451,55 @@ void Replay()
     float vp[16];
     Shadow_BuildLightMatrix(G.sunUsed, G.cam, R, kDepthRange, res, vp);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, G.fbo);
-    glViewport(0, 0, res, res);
-    glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_DITHER);
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS); glDepthMask(GL_TRUE); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClearColor(1.f, 1.f, 1.f, 1.f); glClearDepthf(1.f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glUseProgram(G.rp.id);
-    glUniformMatrix4fv(G.rp.uLVP, 1, GL_FALSE, vp);
-    glUniform1i(G.rp.uTex, 0);
-    glActiveTexture(GL_TEXTURE0);
-
-    GLuint curVbo = 0xffffffffu, curIbo = 0xffffffffu, curTex = 0xffffffffu, curUvVbo = 0xffffffffu;
-    bool uvOn = false;
-    std::unordered_map<GLuint, GLint> iboSize, vboSize;
-    const float reach = R * 1.5f + 160.f;                      // objects can be large: generous distance cull
-    int drawn = 0, rej = 0, errs = 0, fromCache = 0;
+    BeginTarget(G.fbo, res, vp);
+    int rej = 0, errs = 0;
     const int kMaxReplay = G.s.shadowCasters < 200 ? 200 : (G.s.shadowCasters > 5000 ? 5000 : G.s.shadowCasters);   // 1.6.13 per-preset budget
-    // 1.6.13 light-space cull: a caster whose origin is far outside the shadow map square cannot throw a shadow into it
-    const float lsLim = 1.f + 80.f / (R > 10.f ? R : 10.f);
-    psrg::IsolateAttribs(1, 8);                                  // 1.6.1: the game's other attributes must not be fetched for our draws
-    for (CEntry* ep : G.list)
+    const int drawn = DrawCasters(vp, R, kMaxReplay, rej, errs);
+    // ---- 1.6.15 far map ----
+    const float R2 = G.s.shadowFarDist;
+    bool farOn = R2 > R * 1.4f && !G.farFailed;
+    if (farOn)
     {
-        CEntry& e = *ep; const Draw& d = e.d;
-        if (drawn >= kMaxReplay) break;
-        const bool fresh = e.seenCapture == G.captureId;           // drawn by the game this frame (otherwise: remembered)
-        const float dx = d.obj[12] - G.cam[0], dy = d.obj[13] - G.cam[1], dz = d.obj[14] - G.cam[2];
-        if (dx * dx + dy * dy + dz * dz > reach * reach) { ++rej; ++G.stats.rejDistance; continue; }
+        static const int kRes2[3] = { 512, 1024, 2048 };
+        const int res2w = kRes2[G.s.shadowFarRes < 0 ? 0 : (G.s.shadowFarRes > 2 ? 2 : G.s.shadowFarRes)];
+        if (!MakeTarget(G.fbo2, G.colorTex2, G.depthRb2, G.res2, res2w, GL_TEXTURE4)) { G.farFailed = true; G.ready2 = false; farOn = false; Note("far shadow map unsupported - near map only"); }
+    }
+    else G.ready2 = false;
+    if (farOn)
+    {
+        const bool sunMoved = memcmp(G.farSun, G.sunUsed, sizeof(G.farSun)) != 0;
+        if (!G.ready2 || sunMoved || fabsf(G.R2 - R2) > 0.5f || G.s.shadowEvery >= 2 || (++G.farTick & 1u) == 0)
         {
-            const float lx = vp[0] * d.obj[12] + vp[4] * d.obj[13] + vp[8] * d.obj[14] + vp[12];
-            const float ly = vp[1] * d.obj[12] + vp[5] * d.obj[13] + vp[9] * d.obj[14] + vp[13];
-            if (fabsf(lx) > lsLim || fabsf(ly) > lsLim) { ++rej; ++G.stats.rejDistance; continue; }
+            const float D2 = kDepthRange > R2 * 1.15f ? kDepthRange : R2 * 1.15f;
+            float vp2[16];
+            Shadow_BuildLightMatrix(G.sunUsed, G.cam, R2, D2, G.res2, vp2);
+            BeginTarget(G.fbo2, G.res2, vp2);
+            const int b2 = G.s.shadowFarCasters < 200 ? 200 : (G.s.shadowFarCasters > 5000 ? 5000 : G.s.shadowFarCasters);
+            G.drawn2 = DrawCasters(vp2, R2, b2, rej, errs);
+            memcpy(G.lvp2, vp2, sizeof(vp2)); memcpy(G.farSun, G.sunUsed, sizeof(G.farSun));
+            G.R2 = R2; G.D2 = D2;
+            G.bias2 = BiasNorm(R2, G.res2, elev, D2);
+            G.texel2 = G.s.shadowSoft / (float)G.res2;
+            G.ready2 = true;
         }
-        if (G.bufTracking && (BufGen(d.pos.vbo) != d.vboGen || BufGen(d.ibo) != d.iboGen || (d.uv.vbo && BufGen(d.uv.vbo) != d.uvGen)))
-        { ++rej; ++G.stats.rejStale; if (!e.temp) e.dead = true; continue; }      // the buffer now holds something else
-        if (!glIsBuffer(d.pos.vbo) || !glIsBuffer(d.ibo)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
-        if (d.ibo != curIbo) { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, d.ibo); curIbo = d.ibo; }
-        auto it = iboSize.find(d.ibo);
-        if (it == iboSize.end()) { GLint sz = 0; glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &sz); it = iboSize.emplace(d.ibo, sz).first; }
-        if ((long long)d.off + (long long)d.count * 2 > it->second) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }      // stale / re-uploaded buffer: never read out of range
-        if (d.pos.vbo != curVbo) { glBindBuffer(GL_ARRAY_BUFFER, d.pos.vbo); curVbo = d.pos.vbo; }
-        auto vt = vboSize.find(d.pos.vbo);
-        if (vt == vboSize.end()) { GLint sz = 0; glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &sz); vt = vboSize.emplace(d.pos.vbo, sz).first; }
-        // a remembered caster whose buffers changed size was freed / re-used by the game for something else: forget it
-        if (fresh) { e.vboSize = vt->second; e.iboSize = it->second; }
-        else if (e.vboSize != vt->second || e.iboSize != it->second) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
-        // 1.6.1: every index of the draw must address a vertex inside the position buffer (1.6.0 crashed in the driver's vertex fetch)
-        if (d.maxIdx == -2 || (d.maxIdx >= 0 && !psrg::AttrFits(d.pos.ptr, d.pos.stride, d.pos.size, d.pos.type, d.maxIdx, vt->second))) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
-        if (d.maxIdx < 0 && !fresh && !G.bufTracking) { ++rej; ++G.stats.rejStale; continue; }   // unknown indices + no buffer tracking: only what the game drew this capture
-        const bool cut = d.alphaRef > 0.f;
-        if (cut && (!d.tex || !d.uv.vbo || d.uv.size <= 0 || (!fresh && !glIsTexture(d.tex)))) { ++rej; ++G.stats.rejStale; if (!fresh) e.dead = true; continue; }
-        if (cut && d.uv.vbo != d.pos.vbo)
-        {   // 1.6.1: the uv buffer is checked like the position buffer
-            if (!glIsBuffer(d.uv.vbo)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
-            auto ut = vboSize.find(d.uv.vbo);
-            if (ut == vboSize.end()) { glBindBuffer(GL_ARRAY_BUFFER, d.uv.vbo); curVbo = d.uv.vbo; GLint sz = 0; glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &sz); ut = vboSize.emplace(d.uv.vbo, sz).first; }
-            if (!psrg::AttrFits(d.uv.ptr, d.uv.stride, d.uv.size, d.uv.type, d.maxIdx, ut->second)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
-            if (d.pos.vbo != curVbo) { glBindBuffer(GL_ARRAY_BUFFER, d.pos.vbo); curVbo = d.pos.vbo; }
-        }
-        else if (cut && !psrg::AttrFits(d.uv.ptr, d.uv.stride, d.uv.size, d.uv.type, d.maxIdx, vt->second)) { ++rej; ++G.stats.rejStale; e.dead = true; continue; }
-        glVertexAttribPointer(0, d.pos.size, d.pos.type, d.pos.norm != 0, d.pos.stride, (const void*)d.pos.ptr);
-        glEnableVertexAttribArray(0);
-        float alpha = 0.f, uvScale = 1.f;
-        if (cut)
-        {
-            if (d.uv.vbo != curVbo) { glBindBuffer(GL_ARRAY_BUFFER, d.uv.vbo); curVbo = d.uv.vbo; }
-            glVertexAttribPointer(1, d.uv.size, d.uv.type, d.uv.norm != 0, d.uv.stride, (const void*)d.uv.ptr);
-            glEnableVertexAttribArray(1); uvOn = true;
-            if ((d.uv.type == GL_SHORT || d.uv.type == GL_UNSIGNED_SHORT) && !d.uv.norm) uvScale = 1.f / 512.f;   // the game divides by 512.0
-            if (d.tex != curTex) { glBindTexture(GL_TEXTURE_2D, d.tex); curTex = d.tex; }
-            alpha = d.alphaRef;
-        }
-        else if (uvOn) { glDisableVertexAttribArray(1); uvOn = false; }
-        glUniform1f(G.rp.uAlpha, alpha);
-        glUniform1f(G.rp.uUvScale, uvScale);
-        glUniformMatrix4fv(G.rp.uObj, 1, GL_FALSE, d.obj);
-        glDrawElements(d.mode, d.count, GL_UNSIGNED_SHORT, (const void*)d.off);
-        ++drawn; if (!fresh) ++fromCache;
-        if ((drawn & 255) == 0) { if (glGetError() != GL_NO_ERROR) ++errs; }
     }
     G.list.clear(); G.temp.clear();
-    G.stats.cacheKept = 0; G.stats.cacheSize = 0; (void)fromCache;
-    glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
+    G.stats.cacheKept = 0; G.stats.cacheSize = 0;
     while (glGetError() != GL_NO_ERROR) ++errs;
     if (errs > 8) { if ((++G.glErrors % 300) == 1) PS_Log("dynamic shadow: %d GL errors this frame (kept on)", errs); }   // 1.6.11: never disables Shadow
 
     // ---- publish for the receivers ----
     memcpy(G.lvp, vp, sizeof(vp));
-    const float texelWorld = 2.f * R / (float)res;
-    // receivers on unlit (prelit) world shaders have no normal, so the bias must cover FLAT ground at the current sun height:
-    // required offset ~ texel * cot(elevation). Clamped so low sun does not detach shadows completely.
-    const float e = elev < 0.15f ? 0.15f : (elev > 1.f ? 1.f : elev);
-    float cot = sqrtf(1.f - e * e) / e; if (cot > 4.5f) cot = 4.5f;
-    const float biasMeters = (0.12f + texelWorld * (1.3f + 0.85f * cot)) * G.s.shadowBias;
-    G.biasNorm = biasMeters * (0.5f / kDepthRange);
+    G.biasNorm = BiasNorm(R, res, elev, kDepthRange);
+    G.R1 = R;
+    {   // camera in the near map's light space, z scaled to x/y units (the shader flips derivative face normals toward it)
+        const float* c = G.cam;
+        G.camLS[0] = vp[0] * c[0] + vp[4] * c[1] + vp[8] * c[2] + vp[12];
+        G.camLS[1] = vp[1] * c[0] + vp[5] * c[1] + vp[9] * c[2] + vp[13];
+        G.camLS[2] = (vp[2] * c[0] + vp[6] * c[1] + vp[10] * c[2] + vp[14]) * (kDepthRange / R);
+    }
+    // back faces: full at a normal sun, eased at a very low sun (gentle slopes would turn dark at sunrise / sunset)
+    { const float t = (elev - 0.2f) / 0.25f; const float sm = t <= 0.f ? 0.f : (t >= 1.f ? 1.f : t * t * (3.f - 2.f * t)); G.backface = G.s.shadowBackface * (0.55f + 0.45f * sm); }
     G.texel = G.s.shadowSoft / (float)res;
     G.ready = true;
     ++G.frameId;
@@ -750,6 +817,21 @@ GLuint Shadow_RenderCameraDepth(int w, int h)
     return drawn > 0 ? G.camTex : 0;
 }
 
+void Shadow_UniformsExt(float x[16])
+{
+    memset(x, 0, 16 * sizeof(float));
+    if (!G.ready || !G.enabled) return;
+    const bool far = G.ready2 && G.R2 > 0.f;
+    x[0] = G.bias2; x[1] = far ? kDepthRange / G.D2 : 1.f; x[2] = G.texel2; x[3] = G.texel2 > 0.f ? 1.f / G.texel2 : 0.f;   // PS_Shadow2
+    x[4] = kDepthRange / G.R1; x[5] = G.backface; x[6] = far ? 1.f : 0.f;                                                   // PS_ShadowN
+    x[8] = G.camLS[0]; x[9] = G.camLS[1]; x[10] = G.camLS[2];                                                                // PS_ShadowCam
+    if (far)
+    {   // PS_Casc: near light space -> far light space (same rotation): p2 = p1 * (k, k, kz) + off
+        const float k = G.R1 / G.R2, kz = kDepthRange / G.D2;
+        x[12] = k; x[13] = G.lvp2[12] - k * G.lvp[12]; x[14] = G.lvp2[13] - k * G.lvp[13]; x[15] = G.lvp2[14] - kz * G.lvp[14];
+    }
+}
+
 void Shadow_Uniforms(float lightVP[16], float params[4])
 {
     if (!G.ready || !G.enabled) { memset(lightVP, 0, 16 * sizeof(float)); memset(params, 0, 4 * sizeof(float)); return; }
@@ -759,6 +841,7 @@ void Shadow_Uniforms(float lightVP[16], float params[4])
 }
 
 GLuint Shadow_Texture() { return G.colorTex; }
+GLuint Shadow_Texture2() { return G.ready2 ? G.colorTex2 : 0; }
 uint32_t Shadow_FrameId() { return G.frameId + G.frame * 0u; }
 bool Shadow_SetGuardFailed(bool failed)
 {
@@ -784,6 +867,9 @@ void Shadow_Shutdown()
     if (G.fbo) glDeleteFramebuffers(1, &G.fbo);
     if (G.colorTex) glDeleteTextures(1, &G.colorTex);
     if (G.depthRb) glDeleteRenderbuffers(1, &G.depthRb);
+    if (G.fbo2) glDeleteFramebuffers(1, &G.fbo2);
+    if (G.colorTex2) glDeleteTextures(1, &G.colorTex2);
+    if (G.depthRb2) glDeleteRenderbuffers(1, &G.depthRb2);
     if (G.camProg) glDeleteProgram(G.camProg);
     if (G.camFbo) glDeleteFramebuffers(1, &G.camFbo);
     if (G.camTex) glDeleteTextures(1, &G.camTex);

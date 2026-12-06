@@ -65,12 +65,12 @@ static const Field kFields[] = {
     F("ColorBalance", "HighlightsR", cbH[0]) F("ColorBalance", "HighlightsG", cbH[1]) F("ColorBalance", "HighlightsB", cbH[2])
     B("Technicolor", "Enabled", techOn) F("Technicolor", "Strength", techStrength) F("Technicolor", "ColorStrength", techColor)
     F("Technicolor", "Brightness", techBright) F("Technicolor", "Saturation", techSat)
-    B("PerformanceOverlay", "Enabled", perfOverlay) I("PerformanceOverlay", "Corner", perfCorner)
     B("ImprovedZFighting", "Enabled", zfix) F("ImprovedZFighting", "NearClip", nearClip)
     B("DynamicShadow", "Enabled", shadows) F("DynamicShadow", "Strength", shadowStrength) I("DynamicShadow", "Resolution", shadowRes)
     F("DynamicShadow", "Distance", shadowDist) I("DynamicShadow", "UpdateEvery", shadowEvery) F("DynamicShadow", "Softness", shadowSoft)
     F("DynamicShadow", "Bias", shadowBias) F("DynamicShadow", "MinSunElevation", shadowMinSun) F("DynamicShadow", "MinElevation", shadowMinElev) F("DynamicShadow", "MaxElevation", shadowMaxElev) F("DynamicShadow", "MoonMaxElevation", shadowMoonMaxElev) B("DynamicShadow", "ShadowsAtNight", shadowNight) F("DynamicShadow", "NightStrength", shadowNightStrength) F("DynamicShadow", "SunSmoothing", sunSmoothing)
     B("DynamicShadow", "ShowDebug", shadowDebug) I("DynamicShadow", "MaxCasters", shadowCasters)
+    F("DynamicShadow", "FarDistance", shadowFarDist) I("DynamicShadow", "FarResolution", shadowFarRes) I("DynamicShadow", "FarMaxCasters", shadowFarCasters) F("DynamicShadow", "BackfaceShadow", shadowBackface)
     E("DynamicShadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("DynamicShadow", "TimecycStrength", shadowTimecyc) B("DynamicShadow", "CrashGuard", shadowGuard) B("DynamicShadow", "CastVehicles", shadowCastVehicles)
     B("CelShading", "Enabled", cel) F("CelShading", "Levels", celLevels) F("CelShading", "Amount", celAmount)
     B("CelShading", "World", celWorld) F("CelShading", "WorldLevels", celWorldLevels)
@@ -98,7 +98,6 @@ static void Sanitize(PSSettings& s)
     s.tmStrength = clampf(s.tmStrength, 0.f, 1.f); s.tmWhite = clampf(s.tmWhite, 0.5f, 8.f); s.tmContrast = clampf(s.tmContrast, 0.6f, 1.6f); s.tmSaturation = clampf(s.tmSaturation, 0.f, 2.f);
     for (int i = 0; i < 3; ++i) { s.cbS[i] = clampf(s.cbS[i], -1.f, 1.f); s.cbM[i] = clampf(s.cbM[i], -1.f, 1.f); s.cbH[i] = clampf(s.cbH[i], -1.f, 1.f); }
     s.techStrength = clampf(s.techStrength, 0.f, 1.f); s.techColor = clampf(s.techColor, 0.f, 1.f); s.techBright = clampf(s.techBright, 0.5f, 1.5f); s.techSat = clampf(s.techSat, 0.f, 1.5f);
-    s.perfCorner = s.perfCorner < 0 || s.perfCorner > 3 ? 1 : s.perfCorner;
     s.look = s.look < 0 ? 0 : (s.look >= PS_LookCount ? 0 : s.look);
     s.gradePreset = s.gradePreset < 0 ? 0 : (s.gradePreset >= PS_GradeCount ? 0 : s.gradePreset);
     s.targetFps = s.targetFps ? 1 : 0;
@@ -112,7 +111,8 @@ static void Sanitize(PSSettings& s)
     s.celWorldLevels = clampf(s.celWorldLevels, 2.f, 12.f); s.fogSoftness = clampf(s.fogSoftness, -0.5f, 1.f);
     s.nearClip = clampf(s.nearClip, 0.05f, 2.f);
     s.shadowStrength = clampf(s.shadowStrength, 0.f, 1.f); s.shadowRes = s.shadowRes < 0 ? 0 : (s.shadowRes > 2 ? 2 : s.shadowRes);
-    s.shadowDist = clampf(s.shadowDist, 25.f, 160.f); s.shadowEvery = s.shadowEvery < 1 ? 1 : (s.shadowEvery > 10 ? 10 : s.shadowEvery); if (s.shadowCasters >= 0) s.shadowCasters = s.shadowCasters < 200 ? 200 : (s.shadowCasters > 5000 ? 5000 : s.shadowCasters);
+    s.shadowDist = clampf(s.shadowDist, 25.f, 160.f); s.shadowFarDist = s.shadowFarDist < 1.f ? 0.f : clampf(s.shadowFarDist, s.shadowDist * 1.5f, 400.f);
+    s.shadowFarRes = s.shadowFarRes < 0 ? 0 : (s.shadowFarRes > 2 ? 2 : s.shadowFarRes); s.shadowFarCasters = s.shadowFarCasters < 200 ? 200 : (s.shadowFarCasters > 5000 ? 5000 : s.shadowFarCasters); s.shadowBackface = clampf(s.shadowBackface, 0.f, 1.f); s.shadowEvery = s.shadowEvery < 1 ? 1 : (s.shadowEvery > 10 ? 10 : s.shadowEvery); if (s.shadowCasters >= 0) s.shadowCasters = s.shadowCasters < 200 ? 200 : (s.shadowCasters > 5000 ? 5000 : s.shadowCasters);
     s.shadowSoft = clampf(s.shadowSoft, 0.3f, 3.f); s.shadowBias = clampf(s.shadowBias, 0.3f, 3.f);
     s.sunSource = (s.sunSource < 0 || s.sunSource > 2) ? 0 : s.sunSource;
     s.shadowMinSun = clampf(s.shadowMinSun, 0.f, 0.4f); s.shadowMinElev = clampf(s.shadowMinElev, 1.f, 45.f); s.shadowMaxElev = clampf(s.shadowMaxElev, s.shadowMinElev, 89.f); s.shadowMoonMaxElev = clampf(s.shadowMoonMaxElev, s.shadowMinElev, 89.f); s.shadowNightStrength = clampf(s.shadowNightStrength, 0.f, 1.f); s.sunSmoothing = clampf(s.sunSmoothing, 0.005f, 1.f);
@@ -242,13 +242,13 @@ void PS_ApplyQuality(PSSettings& s, int q)
             //   costly passes (auto exposure, sun rays, lens flare, sharpening) are off
             s.autoExp = false; s.bloom = true; s.sunRays = false; s.lensFlare = false; s.cas = false; s.vignette = true;
              s.bloomIntensity = DN(0.30f, 0.40f); s.bloomRadius = 0.9f;
-            s.fxaaStrength = 0.75f; s.shadowRes = 2; s.shadowEvery = 3; s.shadowDist = 45.f; s.shadowCasters = 900; break;
+            s.fxaaStrength = 0.75f; s.shadowRes = 2; s.shadowEvery = 3; s.shadowDist = 45.f; s.shadowCasters = 900; s.shadowFarDist = 160.f; s.shadowFarRes = 0; s.shadowFarCasters = 900; break;
         case Q_MEDIUM:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = false; s.cas = true; s.vignette = true;
-            s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 2; s.shadowDist = 60.f; s.shadowCasters = 1500; break;
+            s.casStrength = 0.40f; s.fxaaStrength = 0.85f; s.shadowRes = 2; s.shadowEvery = 2; s.shadowDist = 60.f; s.shadowCasters = 1500; s.shadowFarDist = 220.f; s.shadowFarRes = 1; s.shadowFarCasters = 1800; break;
         case Q_HIGH:
             s.autoExp = true; s.bloom = true; s.sunRays = true; s.lensFlare = true; s.cas = true; s.vignette = true;
-            s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 1; s.shadowDist = 80.f; s.shadowCasters = 2500; break;
+            s.casStrength = 0.50f; s.fxaaStrength = 0.90f; s.bloomRadius = 1.2f; s.shadowRes = 2; s.shadowEvery = 1; s.shadowDist = 80.f; s.shadowCasters = 2500; s.shadowFarDist = 300.f; s.shadowFarRes = 1; s.shadowFarCasters = 3000; break;
     }
     ++g_worldGen;
 }

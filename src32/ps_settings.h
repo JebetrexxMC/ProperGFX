@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.14"
+#define PS_VERSION     "1.6.15"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -110,8 +110,6 @@ struct PSSettings
     // 1.6.2 prod80 ports (MIT): [ColorBalance] shadows / midtones / highlights RGB shift, [Technicolor] 3-strip film look
     bool  cbOn = false; float cbS[3] = { -0.10f, 0.0f, 0.12f }, cbM[3] = { 0.f, 0.f, 0.f }, cbH[3] = { 0.10f, 0.03f, -0.08f };
     bool  techOn = false; float techStrength = 0.5f, techColor = 0.2f, techBright = 1.0f, techSat = 1.0f;
-    bool  perfOverlay  = false;      // 1.6.1 [PerformanceOverlay]: FPS, 1% low, frame-time graph, CPU temperature, free RAM
-    int   perfCorner   = 1;          // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
     bool  waterOn      = true;
     float waterDetail  = 1.0f;
     // ---- [ImprovedZFighting] ----
@@ -122,6 +120,10 @@ struct PSSettings
     float shadowStrength = 0.55f;
     int   shadowRes    = 2;          // 0 = 512, 1 = 1024, 2 = 2048 (1.6.11 default 2048, like Real Shadow Sun)
     float shadowDist   = 60.f;       // metres around the camera covered by the map (1.6.11: 60 like RSS Radius, sharper)
+    float shadowFarDist = 220.f;     // 1.6.15 far map (cascade 2): metres covered around the camera, 0 = off (shadows stay visible far away)
+    int   shadowFarRes  = 1;         // 1.6.15 far map size: 0 = 512, 1 = 1024, 2 = 2048
+    int   shadowFarCasters = 1800;   // 1.6.15 far map caster budget (redrawn every 2nd frame)
+    float shadowBackface = 0.85f;    // 1.6.15 surfaces facing away from the sun are in shadow (walls, the far side of buildings / terrain)
     int   shadowCasters = 1500;      // 1.6.13 Dynamic Shadow: max casters per map (nearest first; Low 900 / Medium 1500 / High 2500)
     int   shadowEvery  = 3;          // re-render the map every N frames (world is static, sun moves slowly)
     float shadowSoft   = 1.0f;       // PCF radius multiplier

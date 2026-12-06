@@ -1,7 +1,6 @@
 #include "ps_ui.h"
 #include "ps_compat.h"
 #include "ps_sound.h"
-#include "ps_perf_overlay.h"
 #include "ps_log.h"
 #include "ps_livelog.h"
 #include "ps_fx.h"
@@ -305,6 +304,10 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         { static const char* res[] = { "512", "1024", "2048" }; Combo("Resolution", &s.shadowRes, res, 3); }
         SliderF("Distance (m)", &s.shadowDist, 25.f, 160.f, "%.0f");
         { int c = s.shadowCasters < 200 ? 200 : s.shadowCasters; if (ImGui::SliderInt("Max casters (lower = faster)", &c, 200, 5000)) { s.shadowCasters = c; g_dirty = true; } }
+        SliderF("Far shadow distance (m, 0 = off)", &s.shadowFarDist, 0.f, 400.f, "%.0f");
+        { int r = s.shadowFarRes; static const char* rn[] = { "512", "1024", "2048" }; if (Combo("Far map size", &r, rn, 3)) { s.shadowFarRes = r; g_dirty = true; } }
+        { int c = s.shadowFarCasters < 200 ? 200 : s.shadowFarCasters; if (ImGui::SliderInt("Far casters (lower = faster)", &c, 200, 5000)) { s.shadowFarCasters = c; g_dirty = true; } }
+        SliderF("Shadow on sides facing away from the sun", &s.shadowBackface, 0.f, 1.f);
         Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
         SliderF("Softness", &s.shadowSoft, 0.3f, 3.f);
         SliderF("Bias", &s.shadowBias, 0.3f, 3.f);
@@ -384,12 +387,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Strength", &s.techStrength, 0.f, 1.f); SliderF("Colour strength", &s.techColor, 0.f, 1.f);
         SliderF("Brightness", &s.techBright, 0.5f, 1.5f); SliderF("Saturation", &s.techSat, 0.f, 1.5f);
         Note("Port of prod80's Technicolor 3 strip (MIT). Needs ColorGrading on.");
-        FeatureEnd();
-    }
-    if (FeatureBegin("PerformanceOverlay - FPS, 1% low, frame-time graph", &s.perfOverlay, true))
-    {
-        { static const char* corners[] = { "Top left", "Top right", "Bottom left", "Bottom right" }; Combo("Corner", &s.perfCorner, corners, 4); }
-        Note("FPS, 1% low, average / worst frame time, a frame-time graph, CPU temperature and free RAM. No root needed; lines Android does not allow are hidden.");
         FeatureEnd();
     }
     if (FeatureBegin("Underwater", &s.underwater))
@@ -859,7 +856,6 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
         dl->AddText(ImVec2(p0.x + 4, p0.y + 2), IM_COL32(255, 220, 120, 255), "shadow map");
     }
     if (s.logOverlay) pslive::DrawOverlay(s.enabled && s.windOn, s.enabled && s.shadows, W, H, g_fontPx);
-    if (s.perfOverlay) psperf::Draw(ImGui::GetIO().DeltaTime, W, H, s.perfCorner, g_fontPx);
     if (s.showButton) DrawButton(s, W, H, st);
     else { std::lock_guard<std::mutex> l(g_mx); g_rects[0].valid = false; }
 

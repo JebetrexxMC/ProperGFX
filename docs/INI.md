@@ -108,3 +108,15 @@ The shadow section is now `[DynamicShadow]`. An existing `[Shadow]` or `[Dynamic
 
 * `[SunShadows]` is removed. The game's own CJ / car / object shadows are not changed any more, and the old keys are ignored.
 * `[DynamicShadow] Enabled` (32-bit) and `[Shadow] Enabled` (64-bit) work again: `0` turns the shadow off. The presets do not change it.
+
+## Changed in 1.6.15
+
+| Section | Key | Default | Meaning |
+|---|---|---|---|
+| DynamicShadow | FarDistance | 220 | Metres covered by the far shadow map around the camera (0 = off, otherwise from 1.5x `Distance` up to 400). Presets: Low 160, Medium 220, High 300. |
+| DynamicShadow | FarResolution | 1 | Far map size: 0 = 512, 1 = 1024, 2 = 2048. |
+| DynamicShadow | FarMaxCasters | 1800 | Most casters drawn into the far map (200-5000). Presets: Low 900, Medium 1800, High 3000. |
+| DynamicShadow | BackfaceShadow | 0.85 | How dark surfaces facing away from the sun get (walls, the far side of buildings and hills), 0-1. |
+
+* `[PerformanceOverlay]` is removed. Old keys are ignored.
+* DetailTextures is no longer applied to clouds, sky, glass or particles.
