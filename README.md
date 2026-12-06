@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.21 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.22 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,17 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.22 - effects moved into the tabs they belong to
+
+- The separate "Other Render" menu page is gone. Each effect now sits in the tab where it fits:
+  - 64-bit (2.10): RainSplash, RainReflection (BETA), WaterFX (BETA) and VehicleLights are in Water & Rain. Fog and Tonemap are in HDR & Fog. MXAO and SSGI are in Lighting (they work without the deferred renderer). BloomDOF, MotionBlur, LUT strength, Finish and Vignette are in Post Process.
+  - 32-bit (2.00): Fog, Tonemap, the rain / water effects, MXAO and SSGI are in Lighting, in their own sections. BloomDOF, MotionBlur, LUT strength, Finish and Vignette are in Post Process.
+- The render order is unchanged and still fixed in code: RainSplash, RainReflection, Fog, WaterFX, VehicleLights, MXAO, SSGI, BloomDOF, MotionBlur, LUT, Finish, Tonemap, Vignette. Moving a row in the menu does not change when it is drawn, so water and the reflection still never conflict.
+- Titles now say what each effect does (for example "RainSplash - ripples (automatic in rain)"), so they don't clash with the older effects of the same tab. Search finds them too.
+- The chain status (passes, shader variants, cost) moved to the Status page. There is no master switch any more; each effect has its own on/off box.
+- Settings stay in files/TyFMCGFX/otherrender.ini, unchanged.
+- Not tested on a device yet.
 
 ## 1.6.21 - Other Render trimmed to 13 effects, one vignette
 

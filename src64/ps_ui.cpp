@@ -209,10 +209,10 @@ void Note(const char* t) { if (Searching()) return; ImGui::PushStyleColor(ImGuiC
 // action button inside a page (also filtered by the search)
 bool Action(const char* l, const ImVec2& sz = ImVec2(0, 0)) { if (!Vis(l)) return false; return fsui::Button(l, sz); }
 
-enum Page { P_GRAPHICS, P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_SHADERS, P_OTHER, P_INTERFACE, P_STATUS, P_COUNT };
+enum Page { P_GRAPHICS, P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_SHADERS, P_INTERFACE, P_STATUS, P_COUNT };
 const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Night Lighting", "Sky", "Shadows", "HDR & Fog", "Water & Rain", "Post Process",
-                                          "Anti-aliasing", "Depth of Field", "Artistic", "GLSL Shaders", "Other Render", "Interface", "Status" };
-#include "ps_otherfx_ui.h"   // 1.6.20: DrawOtherRender()
+                                          "Anti-aliasing", "Depth of Field", "Artistic", "GLSL Shaders", "Interface", "Status" };
+#include "ps_otherfx_ui.h"   // 1.6.22: DrawORGroup() - the fixed-order effects, shown in the tab they belong to
 int  g_page = P_GRAPHICS;
 int  g_gfxTab = 0;                 // Graphics page tabs: General / Hardware Settings / Rendering / Post Process / Depth of Field
 int  g_presetSlot = 1;
@@ -455,6 +455,7 @@ void DrawLighting(PSSettings& s)
     }
     if (FeatureBegin("VolumetricHeadlights (experimental)", &s.headlightsOn)) { SliderF("Strength", &s.headlightStrength, 0.f, 2.f); Note("Light cones of the car you drive, at night."); FeatureEnd(); }
     if (!s.deferredOn) ImGui::EndDisabled();
+    DrawORGroup("AMBIENT OCCLUSION & BOUNCE LIGHT (no deferred renderer needed)", { psor::E_MXAO, psor::E_SSGI });   // 1.6.22
 }
 
 void DrawSky(PSSettings& s)
@@ -509,6 +510,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Darkens the lit world while it rains (CWeather::WetRoads).");
         FeatureEnd();
     }
+    DrawORGroup("FOG & TONE MAPPING (late in the chain)", { psor::E_FOG, psor::E_TONEMAP });   // 1.6.22
     }
     if (page == P_SHADOWS) {
     Sep("SHADOWS");
@@ -669,6 +671,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     Sep("WEATHER");
     if (FeatureBegin("Lightning - flashes light the world", &s.lightningOn)) { SliderF("Strength", &s.lightning, 0.f, 2.f); FeatureEnd(); }
     if (FeatureBegin("Drying - roads dry slowly after the rain", &s.dryingOn)) { SliderF("Drying time", &s.dryingTime, 5.f, 600.f, "%.0f s"); FeatureEnd(); }
+    DrawORGroup("RAIN SPLASH, RAIN REFLECTION & WATER", { psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_WATER, psor::E_VLIGHTS });   // 1.6.22
     }
     if (page == P_IMAGE) {
     // ---------------------------------------------------------------- image
@@ -745,7 +748,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     if (FeatureBegin("Dithering - banding fix", &s.dither)) { Note("Triangular dither in the final pass (dark gradients, sky)."); FeatureEnd(); }
-    // 1.6.21: the old Vignette is gone - Other Render > 13 Vignette is the only one (no doubled dark edges)
+    DrawORGroup("BLOOM, MOTION BLUR & FINISH", { psor::E_BLOOMDOF, psor::E_MOTION, psor::E_LUT, psor::E_FINISH, psor::E_VIGNETTE });   // 1.6.22 (the only vignette)
 
     }
     if (page == P_AA) {
@@ -807,6 +810,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     if (page == P_STATUS) {
     // ---------------------------------------------------------------- status & menu
     Sep("STATUS");
+    DrawORStatus();   // 1.6.22
     if (ImGui::CollapsingHeader("Live log - wind and shadows", ImGuiTreeNodeFlags_DefaultOpen))
     {
         bool ov = s.logOverlay;
@@ -860,7 +864,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
              "Uniforms (same as SAShaderL): ShaderFlags, SunVector, Time, GameTimeSeconds, UnderWaterness, RoadsWetness, FarClipDist, EntityModel.");
     }
     }
-    if (page == P_OTHER) { Sep("OTHER RENDER"); DrawOtherRender(); }   // 1.6.20
     if (page == P_INTERFACE) {
     Sep("MENU & FLOATING BUTTON");
     {
@@ -1124,7 +1127,7 @@ void UI_Render(PSSettings& s, int W, int H, float dt, const PSUIStatus& st, bool
                     g_kbOpen = kb;
                     if (g_kbOpen) fsui::Keyboard(g_search, sizeof(g_search), &g_kbOpen);
                 }
-                if (Searching()) { static const int order[] = { P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_OTHER, P_INTERFACE };
+                if (Searching()) { static const int order[] = { P_LIGHTING, P_NIGHT, P_SKY, P_SHADOWS, P_HDR, P_WATER, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE };
                     ImGui::PushID("search"); DrawHardware(s, st); for (int pg : order) { ImGui::PushID(pg); DrawFeatures(pg, s, st); ImGui::PopID(); } ImGui::PopID(); }
                 else if (home)
                 {

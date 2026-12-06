@@ -207,9 +207,9 @@ void Note(const char* t) { if (Searching()) return; ImGui::PushStyleColor(ImGuiC
 bool Action(const char* l, const ImVec2& sz = ImVec2(0, 0)) { if (!Vis(l)) return false; return fsui::Button(l, sz); }
 
 // 1.6.0: the old single list is split into Firestorm-style categories (left list); the search box looks through all feature pages
-enum Page { P_GRAPHICS, P_LIGHTING, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_OTHER, P_INTERFACE, P_STATUS, P_COUNT };
-const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Post Process", "Anti-aliasing", "Camera", "Artistic", "Other Render", "Interface", "Status" };
-#include "ps_otherfx_ui.h"   // 1.6.20: DrawOtherRender()
+enum Page { P_GRAPHICS, P_LIGHTING, P_IMAGE, P_AA, P_CAMERA, P_ARTISTIC, P_INTERFACE, P_STATUS, P_COUNT };
+const char* const kPageNames[P_COUNT] = { "Graphics", "Lighting", "Post Process", "Anti-aliasing", "Camera", "Artistic", "Interface", "Status" };
+#include "ps_otherfx_ui.h"   // 1.6.22: DrawORGroup() - the fixed-order effects, shown in the tab they belong to
 int g_page = 0, g_gfxTab = 0;
 bool g_home = true; int g_navSel = 0; bool g_sndDone = false;   // 1.6.9 trainer navigation (home = page list) / a row already played its sound
 PSSettings g_snapshot; bool g_haveSnapshot = false;    // Cancel = back to the values from when the menu was opened
@@ -400,6 +400,10 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Note("Distortion, tint and caustic shimmer.");
         FeatureEnd();
     }
+    // 1.6.22: the fixed-order effects that belong to lighting / weather
+    DrawORGroup("FOG & TONE MAPPING", { psor::E_FOG, psor::E_TONEMAP });
+    DrawORGroup("RAIN & WATER", { psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_WATER, psor::E_VLIGHTS });
+    DrawORGroup("AMBIENT OCCLUSION & BOUNCE LIGHT", { psor::E_MXAO, psor::E_SSGI });
 
     // ---------------------------------------------------------------- image
     } if (Page(page, P_IMAGE, "IMAGE")) {
@@ -464,7 +468,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     if (FeatureBegin("Dithering - banding fix", &s.dither)) { Note("Triangular dither in the final pass (dark gradients, sky)."); FeatureEnd(); }
-    // 1.6.21: the old Vignette is gone - Other Render > 13 Vignette is the only one (no doubled dark edges)
+    DrawORGroup("BLOOM, MOTION BLUR & FINISH", { psor::E_BLOOMDOF, psor::E_MOTION, psor::E_LUT, psor::E_FINISH, psor::E_VIGNETTE });   // 1.6.22 (the only vignette)
 
     // ---------------------------------------------------------------- anti-aliasing & sharpen
     } if (Page(page, P_AA, "ANTI-ALIASING & SHARPEN")) {
@@ -513,12 +517,9 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     if (FeatureBegin("FilmGrain", &s.grain)) { SliderF("Strength", &s.grainStrength, 0.f, 1.f); FeatureEnd(); }
     if (FeatureBegin("ChromaticAberration", &s.chromatic)) { SliderF("Strength", &s.chromaticStrength, 0.f, 1.f); FeatureEnd(); }
 
-    // ---------------------------------------------------------------- 1.6.20 Other Render (16 effects in a fixed order)
-    } if (Page(page, P_OTHER, "OTHER RENDER")) {
-    DrawOtherRender();
-
     // ---------------------------------------------------------------- status & menu
     } if (Page(page, P_STATUS, "STATUS")) {
+    DrawORStatus();   // 1.6.22
     if (ImGui::CollapsingHeader("Live log - wind and shadows", ImGuiTreeNodeFlags_DefaultOpen))
     {
         bool ov = s.logOverlay;

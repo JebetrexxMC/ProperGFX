@@ -111,19 +111,19 @@ const Param kParams[] = {
 const int kParamCount = (int)(sizeof(kParams) / sizeof(kParams[0]));
 
 const EffectInfo kEffects[E_COUNT] = {
-    { "RainSplash",     "1  RainSplash (ripples)",           "Automatic when it rains: drops hitting the ground with rings and splashes.", true, 0, 7 },
-    { "RainReflection", "2  RainReflection (fake SSR) BETA", "Automatic when it rains / roads are wet: puddles and wet roads mirror what is on screen and the sky.", true, 7, 8 },
-    { "Fog",            "3  Fog",                            "Distance and height haze in the sky colour. Thicker and greyer in the rain.", true, 15, 8 },
-    { "WaterFX",        "4  WaterFX BETA",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 23, 8 },
-    { "VehicleLights",  "5  VehicleLights (road splash)",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 31, 6 },
-    { "MXAO",           "6  MXAO",                           "Ambient occlusion: contact shade in corners and under objects.", false, 37, 4 },
-    { "SSGI",           "7  SSGI",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 41, 4 },
-    { "BloomDOF",       "8  BloomDOF (bloom + DOF)",         "Glow around bright light, and an optional far blur.", false, 45, 12 },
-    { "MotionBlur",     "9  MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 57, 4 },
-    { "LUT",            "10 LUT",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 61, 1 },
-    { "Finish",         "11 Finish (CA, sharpen, colour, contrast)", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 62, 8 },
-    { "Tonemap",        "12 Tonemap",                        "Filmic curve. Leave it off when HDR is on in the main chain (it would be applied twice).", false, 70, 4 },
-    { "Vignette",       "13 Vignette",                       "Darker screen edges. This is the only vignette (the old Post Process one was removed).", true, 74, 4 },
+    { "RainSplash",     "RainSplash - ripples (automatic in rain)",           "Automatic when it rains: drops hitting the ground with rings and splashes.", true, 0, 7 },
+    { "RainReflection", "RainReflection - fake SSR (BETA, automatic in rain)", "Automatic when it rains / roads are wet: puddles and wet roads mirror what is on screen and the sky.", true, 7, 8 },
+    { "Fog",            "Fog - distance & height haze",                            "Distance and height haze in the sky colour. Thicker and greyer in the rain.", true, 15, 8 },
+    { "WaterFX",        "WaterFX - waves, glitter & foam (BETA)",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 23, 8 },
+    { "VehicleLights",  "VehicleLights - road splash",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 31, 6 },
+    { "MXAO",           "MXAO - contact ambient occlusion",                           "Ambient occlusion: contact shade in corners and under objects.", false, 37, 4 },
+    { "SSGI",           "SSGI - bounce light",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 41, 4 },
+    { "BloomDOF",       "BloomDOF - bloom & far blur",         "Glow around bright light, and an optional far blur.", false, 45, 12 },
+    { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 57, 4 },
+    { "LUT",            "LUT strength (late in the chain)",                            "Applies the LUT file picked in Post Process > LUT at this point of the chain.", false, 61, 1 },
+    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 62, 8 },
+    { "Tonemap",        "Tonemap - filmic curve",                        "Filmic curve. Leave it off when HDR is on in the main chain (it would be applied twice).", false, 70, 4 },
+    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 74, 4 },
 };
 
 namespace {
@@ -157,7 +157,7 @@ void Load(const char* path)
         for (char* t = eq - 1; t >= k && (*t == ' ' || *t == '\t'); --t) *t = 0;
         while (*v == ' ' || *v == '\t') ++v;
         const float fv = (float)atof(v);
-        if (!strcmp(sec, "OtherRender")) { if (!strcmp(k, "Enabled")) g_s.master = fv != 0.f; continue; }
+        if (!strcmp(sec, "OtherRender")) continue;   // 1.6.22: no master switch any more (each effect has its own)
         for (int e = 0; e < E_COUNT; ++e)
         {
             if (strcmp(sec, kEffects[e].key)) continue;
@@ -177,7 +177,7 @@ void Save(const char* path)
     FILE* f = fopen(path, "w");
     if (!f) return;
     fprintf(f, "; TyFMCGFX [OtherRender] - 13 effects, always run in this order (top to bottom). 1 = on, 0 = off.\n");
-    fprintf(f, "[OtherRender]\nEnabled = %d\n", g_s.master ? 1 : 0);
+    fprintf(f, "; Each effect is shown in the menu tab it belongs to (Lighting, Water & Rain, Fog, Post Process).\n");
     for (int e = 0; e < E_COUNT; ++e)
     {
         fprintf(f, "\n[%s]\nEnabled = %d\n", kEffects[e].key, g_s.on[e] ? 1 : 0);

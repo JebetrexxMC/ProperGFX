@@ -9,7 +9,7 @@
 //
 // Our own GLSL ES 1.00 (no Zonka / ooshadefx code or textures: its EULA forbids reuploading any part). The Zonka effect
 // list, their settings and their order were used as the reference. Runs before TyFMCGFX's own post effects, inside the
-// frame (before the HUD). The menu page is "Other Render": tap an effect to open its settings.
+// frame (before the HUD). 1.6.22: no own menu page - every effect sits in the tab it belongs to (Lighting, Water & Rain, Fog, Post Process).
 #pragma once
 #include <stdint.h>
 
