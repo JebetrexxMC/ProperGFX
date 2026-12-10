@@ -76,7 +76,7 @@ static const Field kFields[] = {
     F("Shadow", "Bias", shadowBias) F("Shadow", "MinSunElevation", shadowMinSun) F("Shadow", "MinElevation", shadowMinElev) F("Shadow", "MaxElevation", shadowMaxElev) F("Shadow", "MoonMaxElevation", shadowMoonMaxElev) B("Shadow", "ShadowsAtNight", shadowNight) F("Shadow", "NightStrength", shadowNightStrength) F("Shadow", "SunSmoothing", sunSmoothing)
     B("Shadow", "ShowDebug", shadowDebug)
     E("Shadow", "Method", shadowMethod, PS_ShadowMethodNames, 2) B("Shadow", "HalfResMask", shadowMaskHalf)
-    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Timecyc", "LiveReload", timecycLive) B("Shadow", "RockstarSunShadows", rockstarSunShadows) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles) B("Shadow", "CastMore", shadowCastMore) I("Shadow", "PedShadows", pedShadows) B("Shadow", "FxQualityVeryHigh", fxVeryHigh)
+    E("Shadow", "SunSource", sunSource, PS_SunSourceNames, 3) B("Shadow", "TimecycStrength", shadowTimecyc) B("Timecyc", "LiveReload", timecycLive) B("Shadow", "RockstarRealTimeShadow", rockstarSunShadows) B("Shadow", "CrashGuard", shadowGuard) B("Shadow", "CastVehicles", shadowCastVehicles) B("Shadow", "CastMore", shadowCastMore) I("Shadow", "PedShadows", pedShadows) B("Shadow", "FxQualityVeryHigh", fxVeryHigh)
     F("Shadow", "Tint", shadowTint) F("Shadow", "TintR", shadowTintR) F("Shadow", "TintG", shadowTintG) F("Shadow", "TintB", shadowTintB)
     B("Shadow", "PCSS", shadowPcss) B("Shadow", "SoftMaskBlur", shadowBlurOn) I("Shadow", "Cascades", shadowCascades)
     B("Deferred", "Enabled", deferredOn) B("Deferred", "HalfRes", deferredHalf)

@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.27 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.28 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,17 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.28
+
+- Player shadow: Rockstar's real-time shadow is kept again. With Settings > Display > Shadows on Advanced, that is the full-shape CJ shadow, which follows every pose. 1.6.27 had turned it off. The mod now makes sure each ped and each car has only one shadow.
+- No second shadow: if a ped or car already has a real-time shadow this frame, its old round blob or car blob is skipped. JPatch `FixVehicleShadows` gives every vehicle a blob, so with Advanced shadows cars had two.
+- Peds inside a car (driver and passengers) get no shadow of their own. The car shadow covers them, as on PC. Bikes, BMX and quads keep the rider's shadow. The check uses the game's own ped data (CPed::bInVehicle, m_pVehicle, CVehicle::m_nVehicleClass), with offsets taken from the AndroidModLoader aml-psdk headers.
+- The pixelated CJ silhouette comes from the Classic setting: on mobile 2.x, CJ still gets a low-resolution real-time shadow on Classic. JPatch `FixClassicCJShadow` (on by default) replaces it with the round shadow. For the sharp shape, use Advanced.
+- Whole screen turning dark, then going back to normal when the camera turns (64-bit Shadow): the mod rebuilds the shadow from the camera of the first 3D draw each frame. It only checked that this camera was within 5 m of the game camera, so a water-reflection or mirror camera, or Rockstar's mid-scene shadow pass, could pass. Now the view must also look the same way as the game camera and must not be mirrored.
+- 32-bit: the entity type was read from the wrong byte (0x36; aml-psdk puts it at 0x3A).
+- Setting: Settings > "Rockstar real-time shadow", ini `[Shadow] RockstarRealTimeShadow=1` (default). `0` restores 1.6.27, with only the round shadow and the car shadow. The old `RockstarSunShadows` key is no longer read, so a 0 saved by 1.6.27 does not keep the shadow off.
+- Log: `rockstar sun shadow: hooks ... StoreShadowForPedObject=.. StoreShadowForVehicle=..` at start-up, and about every 30 s `rockstar shadow: filter=1 rtInCar=.. pedBlobSkipped=.. carBlobSkipped=..`.
 
 ## 1.6.27
 

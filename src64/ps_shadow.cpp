@@ -119,6 +119,17 @@ bool GameCamPos(float out[3])
     out[0] = p[0]; out[1] = p[1]; out[2] = p[2];
     return true;
 }
+bool GameCamFwd(float out[3])
+{   // CMatrix: right +0x00, forward +0x10, up +0x20, pos +0x30
+    if (!g_theCamera) return false;
+    const char* m = *(const char* const*)(g_theCamera + 0x18);
+    if (!m) return false;
+    const float* f = (const float*)(m + 0x10);
+    const float l = f[0] * f[0] + f[1] * f[1] + f[2] * f[2];
+    if (!(l > 0.81f && l < 1.21f)) return false;                               // not a unit vector: unknown layout, skip the check
+    const float k = 1.f / sqrtf(l); out[0] = f[0] * k; out[1] = f[1] * k; out[2] = f[2] * k;
+    return true;
+}
 void ViewCam(const float* v, float c[3]) { for (int i = 0; i < 3; ++i) c[i] = -(v[i * 4 + 0] * v[12] + v[i * 4 + 1] * v[13] + v[i * 4 + 2] * v[14]); }
 bool IsPerspective(const float* p) { return fabsf(fabsf(p[11]) - 1.f) <= 0.01f && fabsf(p[15]) <= 0.01f; }
 // 0 = reject; 1 = CameraPosition uniform; 2 = view matrix checked against TheCamera
@@ -132,6 +143,25 @@ int ValidCamera(const float* view, const float* proj, bool haveCamUniform, const
     {
         const float dx = vc[0] - tc[0], dy = vc[1] - tc[1], dz = vc[2] - tc[2];
         if (dx * dx + dy * dy + dz * dz > 25.f) return 0;                  // another camera (sky, mirror, reflection, ped shadow)
+        // 1.6.27: same place is not enough - a water reflection / mirror camera sits right next to TheCamera when it is low over the
+        //   water. Its view is mirrored (negative determinant) and looks the other way vertically; the mask rebuilt from it put the whole
+        //   screen in shadow until the camera turned. The view must keep its handedness and look where TheCamera looks.
+        {
+            const float det = view[0] * (view[5] * view[10] - view[9] * view[6]) - view[4] * (view[1] * view[10] - view[9] * view[2]) + view[8] * (view[1] * view[6] - view[5] * view[2]);
+            if (!isfinite(det) || fabsf(det) < 1e-3f) return 0;
+            static int s_detVotes = 0;                                         // which handedness the game's main view has (learned, RW may flip x)
+            float gf[3]; bool aligned = false;
+            if (GameCamFwd(gf))
+            {
+                const float vf[3] = { -view[2], -view[6], -view[10] };                // GL view: the camera looks down -Z
+                const float d = vf[0] * gf[0] + vf[1] * gf[1] + vf[2] * gf[2];
+                if (fabsf(d) < 0.85f) return 0;                                  // looks another way (reflection / other pass)
+                aligned = fabsf(d) > 0.97f;
+            }
+            const int sg = det > 0.f ? 1 : -1;
+            if ((s_detVotes > 60 && sg < 0) || (s_detVotes < -60 && sg > 0)) return 0;   // mirrored compared to the main view
+            if (aligned) { s_detVotes += sg; if (s_detVotes > 1000) s_detVotes = 1000; if (s_detVotes < -1000) s_detVotes = -1000; }
+        }
         if (haveCamUniform) { memcpy(out, camUniform, 12); return 1; }
         memcpy(out, vc, 12); return 2;
     }

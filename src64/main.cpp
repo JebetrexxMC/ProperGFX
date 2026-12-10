@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.27, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.28, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -56,7 +56,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.27, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.28, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -640,29 +640,73 @@ template <typename F> static bool HookGot(const char* sym, F hook, F* orig);
 // FxQualityVeryHigh (Simple Shadows by Dzeko writes Fx_c::m_FxQuality = FX_QUALITY_VERY_HIGH on PC): Rockstar's real-time shadow for every
 //   ped, not only the player (CRealTimeShadowManager::DoShadowThisFrame) - for PedShadows = 0.
 static bool IsPedEntity(const void* e) { return e && (((unsigned)*(const unsigned char*)((const char*)e + 0x5a)) & 7u) == 3u; }
-// 1.6.26: Rockstar's real-time sun shadow (CRealTimeShadowManager: the projected silhouette of CJ / peds / bikes thrown toward the sun)
-//   is off by default: it doubled the shadow under cars and showed drivers' shadows through the car. The plain Rockstar shadows stay
-//   (the round shadow under a ped's feet - CShadows::StoreShadowForPedObject - and the car shadow). [Shadow] RockstarSunShadows = 1 restores it.
-static bool RockstarSunShadowOff() { return g_cfg.enabled && !g_cfg.rockstarSunShadows; }
-static unsigned g_rtBlocked = 0;
+// 1.6.28: Rockstar's own shadows, one per object - see common/ps_rsshadow.h. [Shadow] RockstarRealTimeShadow.
+#include "../common/ps_rsshadow.h"
+static bool RockstarRTOff() { return g_cfg.enabled && !g_cfg.rockstarSunShadows; }
+static bool RockstarFilter() { return g_cfg.enabled && g_cfg.rockstarSunShadows; }
+static unsigned g_rtBlocked = 0, g_rtInCar = 0, g_blobSkipped = 0, g_vehBlobSkipped = 0;
 DECL_HOOKv(CRealTimeShadowManager_DoShadowThisFrame, void* self, void* phys)
 {
-    if (phys && RockstarSunShadowOff()) { ++g_rtBlocked; return; }   // no keep-alive -> the game falls back to the round shadow
+    if (phys && RockstarRTOff()) { ++g_rtBlocked; return; }          // no keep-alive -> the game falls back to the round shadow
+    if (phys && RockstarFilter())
+    {
+        if (PSRS_PedInClosedVehicle(phys)) { ++g_rtInCar; return; }  // driver / passenger: the car shadow covers them
+        PSRS_MarkRealTime(phys);
+    }
     CRealTimeShadowManager_DoShadowThisFrame(self, phys);
 }
 DECL_HOOKi(CShadows_StoreRealTimeShadow, void* phys, float a, float b, float c, float d, float e, float f)
 {
-    if (phys && RockstarSunShadowOff()) return 0;                    // one already alive fades out and is released by the game
+    if (phys && RockstarRTOff()) return 0;                           // one already alive fades out and is released by the game
+    if (phys && RockstarFilter())
+    {
+        if (PSRS_PedInClosedVehicle(phys)) return 0;
+        PSRS_MarkRealTime(phys);
+    }
     return CShadows_StoreRealTimeShadow(phys, a, b, c, d, e, f);
+}
+DECL_HOOKp(CRealTimeShadow_Update, void* self)
+{   // 1.6.27: with RockstarRealTimeShadow = 0 the projected shadow is not even rendered (it draws CJ into its own texture mid-scene)
+    if (self && RockstarRTOff()) return nullptr;
+    return CRealTimeShadow_Update(self);
+}
+DECL_HOOKv(CShadows_StoreShadowForPedObject, void* ent, float a, float b, float c, float d, float e, float f)
+{
+    if (ent && RockstarFilter())
+    {
+        if (PSRS_PedInClosedVehicle(ent)) { ++g_blobSkipped; return; }
+        if (PSRS_HasRealTime(ent)) { ++g_blobSkipped; return; }      // the real-time silhouette is already there: no second shadow
+    }
+    CShadows_StoreShadowForPedObject(ent, a, b, c, d, e, f);
+}
+DECL_HOOKv(CShadows_StoreShadowForVehicle, void* veh, int type)
+{
+    if (veh && RockstarFilter() && PSRS_HasRealTime(veh)) { ++g_vehBlobSkipped; return; }   // e.g. JPatch FixVehicleShadows + Advanced
+    CShadows_StoreShadowForVehicle(veh, type);
+}
+static void RockstarShadowFrame()   // game thread, once per RenderScene
+{
+    PSRS_NextFrame();
+    static unsigned n = 0;
+    if ((++n % 1800u) == 0u)
+        PS_FileLog("rockstar shadow: filter=%d rtBlocked=%u rtInCar=%u pedBlobSkipped=%u carBlobSkipped=%u", (int)RockstarFilter(), g_rtBlocked, g_rtInCar, g_blobSkipped, g_vehBlobSkipped);
 }
 static void SetupRockstarShadowHooks(void* hGame)
 {
     const char* kDo = "_ZN22CRealTimeShadowManager17DoShadowThisFrameEP9CPhysical";
     const char* kRt = "_ZN8CShadows19StoreRealTimeShadowEP9CPhysicalffffff";
-    const bool a = aml->GetSym(hGame, kDo) != 0, b = aml->GetSym(hGame, kRt) != 0;
+    const char* kUp = "_ZN15CRealTimeShadow6UpdateEv";
+    const char* kPo = "_ZN8CShadows23StoreShadowForPedObjectEP7CEntityffffff";
+    const char* kVe = "_ZN8CShadows21StoreShadowForVehicleEP8CVehicle12VEH_SHD_TYPE";
+    const bool a = aml->GetSym(hGame, kDo) != 0, b = aml->GetSym(hGame, kRt) != 0, u = aml->GetSym(hGame, kUp) != 0;
+    const bool po = aml->GetSym(hGame, kPo) != 0, ve = aml->GetSym(hGame, kVe) != 0;
+    if (u) HOOKSYM(CRealTimeShadow_Update, hGame, kUp);
     if (a) HOOKSYM(CRealTimeShadowManager_DoShadowThisFrame, hGame, kDo);
     if (b) HOOKSYM(CShadows_StoreRealTimeShadow, hGame, kRt);
-    PS_FileLog("rockstar sun shadow: hooks DoShadowThisFrame=%d StoreRealTimeShadow=%d (RockstarSunShadows=%d)", (int)a, (int)b, (int)g_cfg.rockstarSunShadows);
+    if (po) HOOKSYM(CShadows_StoreShadowForPedObject, hGame, kPo);
+    if (ve) HOOKSYM(CShadows_StoreShadowForVehicle, hGame, kVe);
+    PS_FileLog("rockstar sun shadow: hooks DoShadowThisFrame=%d StoreRealTimeShadow=%d CRealTimeShadow::Update=%d StoreShadowForPedObject=%d StoreShadowForVehicle=%d (RockstarRealTimeShadow=%d)",
+               (int)a, (int)b, (int)u, (int)po, (int)ve, (int)g_cfg.rockstarSunShadows);
 }
 static void* g_fxObj = nullptr; static void (*g_fxSet)(void*, int) = nullptr; static int (*g_fxGet)(void*) = nullptr;
 static int g_fxPrev = -1; static unsigned g_fxTick = 0;
@@ -685,6 +729,7 @@ DECL_HOOKv(RenderScene, bool b)
 {
     // 1.6.25: the game FX quality is never forced
     g_sceneCalls.fetch_add(1, std::memory_order_relaxed);   // gameplay detection (see OnFrame)
+    RockstarShadowFrame();   // 1.6.28
     Scene_PostEvent(PS_EV_BEFORE_SCENE);
     RenderScene(b);
     Scene_PostEvent(PS_EV_AFTER_SCENE);

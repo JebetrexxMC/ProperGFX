@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.27"
+#define PS_VERSION     "1.6.28"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #define PS_BUTTON_HIDDEN_BELOW 0.06f            // 64-bit: anything below = 0 = invisible (an old 0.05 from the 32-bit range included)
@@ -139,7 +139,7 @@ struct PSSettings
     bool  shadowDebug  = false;      // overlay the shadow map in a corner
     int   sunSource    = 0;          // 0 = Auto (game's time-cycle sun vector, falls back to the light uniform), 1 = time-cycle sun only, 2 = light uniform only
     bool  shadowTimecyc = true;      // shadow strength follows timecyc.dat (the 'Shdw' column) by hour and weather
-    bool  rockstarSunShadows = false; // 1.6.26 [Shadow] RockstarSunShadows: the game's real-time sun silhouette of peds / bikes (off: only the round shadow + car shadow)
+    bool  rockstarSunShadows = true;  // 1.6.28 [Shadow] RockstarRealTimeShadow: keep Rockstar's real-time (Advanced) shadow, one per object, none for peds inside cars; 0 = round + car shadow only
     bool  timecycLive = true;        // 1.6.26 [Timecyc] LiveReload: edits to files/data/timecyc.dat and colorcycle.dat apply while the game runs
     int   pedShadows = 0;             // 1.6.19 [Shadow] PedShadows: 1 = peds / player cast into the shadow map with their real animated mesh and
                                       //   Rockstar's own (thin, pixelated, flickering) ped shadow is switched off; 0 = Rockstar's ped shadow
