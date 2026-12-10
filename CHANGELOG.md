@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.25
+
+- 64-bit: the mod could fail to load at all (no menu, no lighting, no post process). The library imported the GLES 3.0 functions glBindSampler, glBlitFramebuffer, glGenSamplers, glSamplerParameteri and glDeleteSamplers directly, but it only depends on libGLESv2.so. On devices where libGLESv2.so does not export them, the library could not be loaded. They are now looked up at run time with eglGetProcAddress. If one is missing, that call is skipped.
+- Crash fix (32-bit, SIGBUS in AND_TouchEvent with CLEO Library): CLEO also hooks AND_TouchEvent, and the two hooks on the same small function broke each other. The mod now redirects the calls to AND_TouchEvent inside libGTASA.so (AML HookBL) and does not patch the function itself. It falls back to the old hook only if no call is found. Both builds.
+- CJ / player shadow flicker with Advanced shadows: the mod no longer touches Rockstar's ped and vehicle shadows. The ped-shadow hooks from 1.6.19 (DoShadowThisFrame / StoreRealTimeShadow / StoreShadowForPedObject) and the forced FX quality were removed. Peds, the player and vehicles never cast into the mod's shadow map, so there is no second shadow. The options "Peds / player cast their real shape", "Game FX quality Very High" and "Vehicles also cast" were removed. The mod's shadows are for the world only: buildings, houses, trees, grass, fences and props.
+- Time-lapse fix: when the clock jumps (time set from a menu, cheat, script or wait), the sun now snaps to its new position. Before, the shadows swept across the ground over several seconds. Normal per-minute clock steps are still smoothed.
+- Night shadows: the shadow strength now follows your own `Android/data/com.rockstargames.gtasa/files/data/timecyc.dat` (Shdw column, 23 weathers x 8 hours). If that file is missing, the game's tables are used. The strength is no longer kept at least 64%. It is also scaled by the ambient brightness of the hour, so night and dusk shadows match the dark scene. The default NightStrength is 0.35 (was 0.6). `data/colorcycle.dat` is applied by the game itself; the log says when it is found.
+- Clothes guard (both builds): a clothing model from player.img without the "normal" / "fat" / "ripped" parts (or with different vertex counts) crashed in CClothesBuilder::BlendGeometry (crash 2). Such a model is now built from its first valid part. The real fix is to replace the broken clothing mod.
+- libJPatch.so (docs/) is a 32-bit ARM library. It cannot affect the 64-bit build, and it was not in either crash log.
+- Not tested on a device.
+
 ## 1.6.24
 
 - Fixed the white dots on far or streaming objects. The 2x detail-texture relief kept brightening distant textures (house windows, LOD buildings) until fog hid it. It flickered as small white specks. The relief now fades out between 12 and 35 m, and its brightening is capped at 1.25x (was 1.45x). Both builds.

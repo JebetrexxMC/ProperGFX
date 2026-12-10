@@ -311,9 +311,6 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         { int c = s.shadowFarCasters < 200 ? 200 : s.shadowFarCasters; if (ImGui::SliderInt("Far casters (lower = faster)", &c, 200, 5000)) { s.shadowFarCasters = c; g_dirty = true; } }
         SliderF("Shadow on sides facing away from the sun", &s.shadowBackface, 0.f, 1.f);
         Check("More casters (shiny / see-through models and props)", &s.shadowCastMore);
-        Check("Vehicles also cast (off = Rockstar's car shadow, turned to the sun)", &s.shadowCastVehicles);
-        { bool m = s.pedShadows == 1; if (Check("Peds / player cast their real shape (off = Rockstar's ped shadow)", &m)) { s.pedShadows = m ? 1 : 0; g_dirty = true; } }
-        Check("Game FX quality Very High (Rockstar shadow for every ped, like Simple Shadows Dzeko)", &s.fxVeryHigh);
         SliderF("Softness", &s.shadowSoft, 0.3f, 3.f);
         SliderF("Bias", &s.shadowBias, 0.3f, 3.f);
         Check("Shadows at night (from the moon)", &s.shadowNight);

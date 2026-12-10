@@ -456,6 +456,9 @@ void Replay()
     float len = sqrtf(Dot3(L, L));
     if (len < 0.5f || !std::isfinite(len)) { L[0] = 0.45f; L[1] = -0.35f; L[2] = 0.82f; len = 1.f; }   // 1.6.11: never switch Shadow off
     Norm3(L);
+    // 1.6.25: a time jump (clock set from a menu / cheat / script, skip-wait, save load) snaps the sun at once. The low-pass used to sweep
+    //   the shadows across the ground over a few seconds, like a time-lapse. Only the small per-minute clock steps are smoothed now.
+    if (G.haveSun && Dot3(G.sun, L) < 0.99863f) { memcpy(G.sun, L, sizeof(L)); G.haveSunUsed = false; }
     if (!G.haveSun) { memcpy(G.sun, L, sizeof(L)); G.haveSun = true; }
     else
     {
@@ -655,7 +658,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     GLint prog = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
     if (!prog) { ++G.stats.rejected; ++G.stats.rejNoProgram; return; }
     PInfo& pi = GetProg((GLuint)prog);
-    if (pi.bones >= 0 && pi.obj >= 0 && pi.aPos >= 0 && G.s.pedShadows == 1) { RecordPed((GLuint)prog, pi, mode, count, off); return; }   // 1.6.19
+    // 1.6.25: skinned (ped / player) draws never cast into the mod's map: Rockstar's own player shadow is the only one
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
     // 1.6.9: peds (skinned, above) and vehicles already get Rockstar's own shadow, which SunShadows turns toward the sun -
     //   Shadow casts the world: buildings, houses, palm trees and all trees, fences, poles, props.
@@ -664,7 +667,8 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Every draw of a vehicle (wheels, windows,
     //   parts without the paint shader) and of a ped (weapons, hats) is skipped: Rockstar's own player / car shadow is the only one,
     //   no doubled shadow under CJ and the cars
-    if ((G.kind == PS_SKIND_PED && G.s.pedShadows != 1) || (G.kind == PS_SKIND_VEHICLE && !G.s.shadowCastVehicles)) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    if (G.kind == PS_SKIND_PED || G.kind == PS_SKIND_VEHICLE)   // 1.6.25: always
+        { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome etc. do not write depth
     // 1.4.6: alpha test like the game (RQ_Command_rqSetAlphaTest state or a discarding shader). Tree leaves are blended + alpha-tested:

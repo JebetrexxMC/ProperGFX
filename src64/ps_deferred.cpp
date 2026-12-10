@@ -4,6 +4,7 @@
 #include "ps_glsl.h"
 #include "ps_log.h"
 #include <GLES3/gl3.h>
+#include "ps_gl3dyn.h"
 #include <math.h>
 #include <string.h>
 #include <stdio.h>

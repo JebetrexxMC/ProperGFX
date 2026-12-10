@@ -141,7 +141,7 @@ static void Sanitize(PSSettings& s)
     s.contactLength = clampf(s.contactLength, 0.1f, 3.f); s.contactStrength = clampf(s.contactStrength, 0.f, 1.f);
     clampDN(s.volFogDensity, 0.f, 2.f); s.volFogFalloff = clampf(s.volFogFalloff, 0.02f, 2.f); s.volGodrays = clampf(s.volGodrays, 0.f, 2.f);
     s.headlightStrength = clampf(s.headlightStrength, 0.f, 2.f);
-    s.pedShadows = s.pedShadows ? 1 : 0;   // 1.6.19
+    s.pedShadows = 0; s.fxVeryHigh = false; s.shadowCastVehicles = false;   // 1.6.25: CJ / peds / vehicles: only Rockstar's own shadow, the game FX quality is never changed
     s.pbrSkyBlend = clampf(s.pbrSkyBlend, 0.f, 1.f); s.auroraStrength = clampf(s.auroraStrength, 0.f, 2.f);
     s.ssrStrength = clampf(s.ssrStrength, 0.f, 1.f); s.ssrDry = clampf(s.ssrDry, 0.f, 1.f);
     s.puddles = clampf(s.puddles, 0.f, 1.f); s.ripples = clampf(s.ripples, 0.f, 1.f);

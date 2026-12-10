@@ -113,7 +113,7 @@ static void Sanitize(PSSettings& s)
     s.shadowStrength = clampf(s.shadowStrength, 0.f, 1.f); s.shadowRes = s.shadowRes < 0 ? 0 : (s.shadowRes > 2 ? 2 : s.shadowRes);
     s.shadowDist = clampf(s.shadowDist, 25.f, 160.f); s.shadowFarDist = s.shadowFarDist < 1.f ? 0.f : clampf(s.shadowFarDist, s.shadowDist * 1.5f, 400.f);
     s.shadowFarRes = s.shadowFarRes < 0 ? 0 : (s.shadowFarRes > 2 ? 2 : s.shadowFarRes); s.shadowFarCasters = s.shadowFarCasters < 200 ? 200 : (s.shadowFarCasters > 5000 ? 5000 : s.shadowFarCasters); s.shadowBackface = clampf(s.shadowBackface, 0.f, 1.f); s.shadowEvery = s.shadowEvery < 1 ? 1 : (s.shadowEvery > 10 ? 10 : s.shadowEvery); if (s.shadowCasters >= 0) s.shadowCasters = s.shadowCasters < 200 ? 200 : (s.shadowCasters > 5000 ? 5000 : s.shadowCasters);
-    s.pedShadows = s.pedShadows ? 1 : 0;   // 1.6.19
+    s.pedShadows = 0; s.fxVeryHigh = false; s.shadowCastVehicles = false;   // 1.6.25: CJ / peds / vehicles: only Rockstar's own shadow, the game FX quality is never changed
     s.shadowSoft = clampf(s.shadowSoft, 0.3f, 3.f); s.shadowBias = clampf(s.shadowBias, 0.3f, 3.f);
     s.sunSource = (s.sunSource < 0 || s.sunSource > 2) ? 0 : s.sunSource;
     s.shadowMinSun = clampf(s.shadowMinSun, 0.f, 0.4f); s.shadowMinElev = clampf(s.shadowMinElev, 1.f, 45.f); s.shadowMaxElev = clampf(s.shadowMaxElev, s.shadowMinElev, 89.f); s.shadowMoonMaxElev = clampf(s.shadowMoonMaxElev, s.shadowMinElev, 89.f); s.shadowNightStrength = clampf(s.shadowNightStrength, 0.f, 1.f); s.sunSmoothing = clampf(s.sunSmoothing, 0.005f, 1.f);

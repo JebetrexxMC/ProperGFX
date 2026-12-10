@@ -9,6 +9,7 @@
 #include "ps_wind.h"
 #include "ps_pedcast.h"
 #include <GLES3/gl3.h>
+#include "ps_gl3dyn.h"
 #include <GLES2/gl2ext.h>
 #include <math.h>
 #include <string.h>
@@ -379,6 +380,9 @@ bool UpdateSun()
     float len = sqrtf(Dot3(L, L));
     if (len < 0.5f || !std::isfinite(len)) { L[0] = 0.45f; L[1] = -0.35f; L[2] = 0.82f; len = 1.f; }   // 1.6.11: never switch Shadow off
     Norm3(L);
+    // 1.6.25: a time jump (clock set from a menu / cheat / script, skip-wait, save load) snaps the sun at once. The low-pass used to sweep
+    //   the shadows across the ground over a few seconds, like a time-lapse. Only the small per-minute clock steps are smoothed now.
+    if (G.haveSun && Dot3(G.sun, L) < 0.99863f) { memcpy(G.sun, L, sizeof(L)); G.haveSunUsed = false; }
     if (!G.haveSun || Dot3(G.sun, L) < 0.f) { memcpy(G.sun, L, sizeof(L)); G.haveSun = true; }   // 1.6.0: sun <-> moon switch: no swing through the horizon
     else
     {
@@ -1006,7 +1010,8 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     if (kind == PS_KIND_LODTREE || kind == PS_KIND_LOD) { ++G.stats.rejected; ++G.stats.rejLod; return; }
     // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Vehicles and peds already have Rockstar's
     //   own shadow; casting them into the map too gave a doubled shadow under CJ and every car.
-    if ((kind == PS_KIND_PED && G.s.pedShadows != 1) || (kind == PS_KIND_VEHICLE && !G.s.shadowCastVehicles)) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    if (kind == PS_KIND_PED || kind == PS_KIND_VEHICLE)   // 1.6.25: always - CJ / peds / cars keep only Rockstar's shadow
+        { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
     // 1.4.8: with the entity tags working, ONLY draws made by an object (CEntity::Render) cast. Everything else - clouds, sky,
     // water, rain, particles, coronas, the game's own shadow polygons, skid marks - comes from the game's shared immediate-mode
     // buffers that are refilled many times per frame: replayed after the scene they held other geometry = big random shadows.
@@ -1018,7 +1023,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     GLint fb = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb);
     { GLuint t = 0; int w = 0, h = 0; if (!Scene_DepthOf(fb, t, w, h)) { ++G.stats.otherTargets; return; } }
     PInfo& pi = GetProg((GLuint)prog);
-    if (pi.bones >= 0 && pi.obj >= 0 && pi.aPos >= 0 && G.s.pedShadows == 1) { RecordPed((GLuint)prog, pi, mode, count, off, fb); return; }   // 1.6.19
+    // 1.6.25: skinned (ped / player) draws never cast into the mod's map: Rockstar's own player shadow is the only one
     if (pi.obj < 0 || pi.bones >= 0 || pi.aPos < 0) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }        // 2D / HUD / skinned: not a shadow caster
     // 1.6.9: peds (skinned) and vehicles keep Rockstar's own shadow (turned toward the sun by SunShadows); Shadow casts the world.
     const bool worldModel = G.s.shadowCastMore && (kind == PS_KIND_BUILDING || kind == PS_KIND_TREE || kind == PS_KIND_DYNAMIC);   // 1.6.24: tagged from CEntity in memory

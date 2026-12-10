@@ -1,7 +1,10 @@
-// TyFMCGFX (v1.6.24, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.25, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
+#include "ps_timecyc.h"
+#include "ps_touchhook.h"
+#include "ps_clothesguard.h"
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <sys/mman.h>
@@ -48,7 +51,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.24, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.25, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -62,6 +65,8 @@ static float* g_pFov = nullptr;            // CDraw::ms_fFOV
 static float* g_pAspect = nullptr;         // CDraw::ms_fAspectRatio
 static unsigned char* g_pClockH = nullptr; // CClock::ms_nGameClockHours
 static unsigned char* g_pClockM = nullptr; // CClock::ms_nGameClockMinutes
+static unsigned char* g_pAmbR = nullptr; static unsigned char* g_pAmbG = nullptr; static unsigned char* g_pAmbB = nullptr;   // 1.6.25 CTimeCycle::m_nAmbientRed/Green/Blue
+static char g_filesDir[512] = "";   // 1.6.25 Android/data/<pkg>/files (timecyc.dat)
 static unsigned char* g_pShdwTable = nullptr;  // CTimeCycle::m_nShadowStrength[8 hours][23 weathers] = the 'Shdw' column of timecyc.dat
 static void UpdateTimecycStrength();
 static short* g_pWeatherOld = nullptr; static short* g_pWeatherNew = nullptr; static float* g_pWeatherInterp = nullptr;
@@ -366,22 +371,26 @@ static void OnFrame()
 // The game blends those slots by the clock (0:00 5:00 6:00 7:00 12:00 19:00 20:00 22:00) and the two weathers by CWeather::InterpolationValue; this does the same
 // and turns it into a gentle multiplier (relative to the strongest value in the file) so a modded timecyc.dat / storms / fog change how dark the shadows are.
 // (The sun DIRECTION is not stored in timecyc.dat: the time-cycle code computes it from the clock - that is CTimeCycle::m_VectorToSun, used above.)
+static pstc::Table g_tc; static bool g_tcReady = false;
 static void UpdateTimecycStrength()
 {
-    if (!g_pShdwTable || !g_pClockH || !g_pClockM || !g_pWeatherOld || !g_pWeatherNew || !g_pWeatherInterp) { Shadow_SetTimecyc(1.f, -1, 0, false); return; }
-    static const int kSlot[9] = { 0, 300, 360, 420, 720, 1140, 1200, 1320, 1440 };
-    int t = (int)*g_pClockH * 60 + (int)*g_pClockM; int wo = *g_pWeatherOld, wn = *g_pWeatherNew; float ip = *g_pWeatherInterp;
-    if (t < 0 || t >= 1440 || wo < 0 || wo > 22 || wn < 0 || wn > 22 || !isfinite(ip)) { Shadow_SetTimecyc(1.f, -1, 0, false); return; }
-    if (ip < 0.f) ip = 0.f; if (ip > 1.f) ip = 1.f;
-    int i = 0; while (i < 7 && t >= kSlot[i + 1]) ++i;
-    const float f = (float)(t - kSlot[i]) / (float)(kSlot[i + 1] - kSlot[i]); const int i2 = (i + 1) & 7;
-    auto at = [&](int h, int w) { return (float)g_pShdwTable[h * 23 + w]; };
-    const float vo = at(i, wo) + (at(i2, wo) - at(i, wo)) * f, vn = at(i, wn) + (at(i2, wn) - at(i, wn)) * f;
-    const float cur = vo + (vn - vo) * ip;
-    int mx = 0; for (int k = 0; k < 8 * 23; ++k) if (g_pShdwTable[k] > mx) mx = g_pShdwTable[k];
-    if (mx <= 0) { Shadow_SetTimecyc(1.f, -1, 0, false); return; }
-    float rel = cur / (float)mx; if (rel > 1.f) rel = 1.f; if (rel < 0.4f) rel = 0.4f;     // bounded: a wrong table layout can only soften shadows, never remove them
-    Shadow_SetTimecyc(1.f + 0.6f * (rel - 1.f), (int)(cur + 0.5f), mx, true);
+    if (!g_pClockH || !g_pClockM || !g_pWeatherOld || !g_pWeatherNew || !g_pWeatherInterp) { Shadow_SetTimecyc(1.f, -1, 0, false); return; }
+    if (!g_tcReady)
+    {   // 1.6.25: the user's files/data/timecyc.dat first (custom time cycles), else the game's tables in memory
+        g_tcReady = true;
+        if (!g_filesDir[0] || !pstc::LoadFile(g_tc, g_filesDir))
+        {
+            if (!g_pShdwTable) { g_tcReady = false; Shadow_SetTimecyc(1.f, -1, 0, false); return; }
+            pstc::FromMemory(g_tc, g_pShdwTable, g_pAmbR, g_pAmbG, g_pAmbB);
+            logger->Info("timecyc: %s not found / not 184 rows (%d) - using the game's time cycle", g_tc.path, g_tc.rows);
+        }
+        else logger->Info("timecyc: read %s (184 rows)", g_tc.path);
+        if (g_tc.colorcycle) logger->Info("timecyc: data/colorcycle.dat present (applied by the game)");
+    }
+    const int t = (int)*g_pClockH * 60 + (int)*g_pClockM;
+    const pstc::Result r = pstc::Evaluate(g_tc, t, *g_pWeatherOld, *g_pWeatherNew, *g_pWeatherInterp);
+    if (!r.valid) { Shadow_SetTimecyc(1.f, -1, 0, false); return; }
+    Shadow_SetTimecyc(r.mul, (int)(r.shdw + 0.5f), (int)(r.shdwMax + 0.5f), true);
 }
 
 // ---------------------------------------------------------------- hooks
@@ -573,7 +582,7 @@ static void SetupPedShadowHooks(void* hGame)
 
 DECL_HOOKv(RenderScene, bool b)
 {
-    FxQualityTick();                                         // 1.6.19
+    // 1.6.25: the game FX quality is never forced
     g_sceneCalls.fetch_add(1, std::memory_order_relaxed);   // gameplay detection (see OnFrame)
     RenderScene(b);
     RQ32_Post(PSRQ_AFTER_SCENE);
@@ -811,6 +820,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     snprintf(files, sizeof(files), "%s", base && base[0] ? base : "/sdcard/Android/data/com.rockstargames.gtasa/files");
     { size_t l = strlen(files); if (l > 1 && files[l - 1] == '/') files[l - 1] = 0; }
     snprintf(g_dir, sizeof(g_dir), "%s/" PS_DIR_NAME, files);
+    snprintf(g_filesDir, sizeof(g_filesDir), "%s", files);   // 1.6.25 files/data/timecyc.dat
     MigrateOldFolder(files, g_dir);         // 1.3 and older: files/ProperShader/settings.ini -> files/TyFMCGFX/TyFMCGFX.ini
     mkdir(g_dir, 0777);
     {   // kill-switch: create TyFMCGFX/disable.txt to make the mod do nothing at all
@@ -869,6 +879,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     SET_TO(g_pClockH,      aml->GetSym(hGame, "_ZN6CClock18ms_nGameClockHoursE"));
     SET_TO(g_pClockM,      aml->GetSym(hGame, "_ZN6CClock20ms_nGameClockMinutesE"));
     SET_TO(g_pShdwTable,   aml->GetSym(hGame, "_ZN10CTimeCycle17m_nShadowStrengthE"));
+    SET_TO(g_pAmbR, aml->GetSym(hGame, "_ZN10CTimeCycle13m_nAmbientRedE")); SET_TO(g_pAmbG, aml->GetSym(hGame, "_ZN10CTimeCycle15m_nAmbientGreenE")); SET_TO(g_pAmbB, aml->GetSym(hGame, "_ZN10CTimeCycle14m_nAmbientBlueE"));
     SET_TO(g_pWeatherOld,  aml->GetSym(hGame, "_ZN8CWeather14OldWeatherTypeE"));
     SET_TO(g_pWeatherNew,  aml->GetSym(hGame, "_ZN8CWeather14NewWeatherTypeE"));
     SET_TO(g_pWeatherInterp, aml->GetSym(hGame, "_ZN8CWeather18InterpolationValueE"));
@@ -888,10 +899,32 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     if (g_postHooked && aml->GetSym(hGame, "_ZN7CEntity6RenderEv")) HOOKSYM(CEntity_Render, hGame, "_ZN7CEntity6RenderEv");
     PS_FileLog("shadow tags: CEntity::Render %s (vehicles / peds keep only Rockstar's shadow)", aml->GetSym(hGame, "_ZN7CEntity6RenderEv") ? (g_postHooked ? "hooked" : "not used (no render-queue events)") : "MISSING");
     SetupBufferHooks();
-    SetupPedShadowHooks(hGame);                              // 1.6.19
+    // 1.6.25: no ped-shadow hooks: CJ / peds keep Rockstar's own shadow untouched (the hooks made it flicker in Advanced mode)
     SetupDrawHook();
     HOOKSYM(OS_ScreenSwapBuffers,     hGame, "_Z20OS_ScreenSwapBuffersv");
-    HOOKSYM(AND_TouchEvent,           hGame, "_Z14AND_TouchEventiiii");
+    {   // 1.6.25: clothes guard (broken player.img clothing DFF without normal / fat / ripped atomics -> crash in BlendGeometry)
+        *(void**)&psclothes::s_forAll = (void*)aml->GetSym(hGame, "_Z20RpClumpForAllAtomicsP7RpClumpPFP8RpAtomicS2_PvES3_");
+        *(void**)&psclothes::s_name   = (void*)aml->GetSym(hGame, "_Z16GetFrameNodeNameP7RwFrame");
+        const uintptr_t b3 = aml->GetSym(hGame, "_ZN15CClothesBuilder13BlendGeometryEP7RpClumpPKcS3_S3_fff");
+        const uintptr_t b2 = aml->GetSym(hGame, "_ZN15CClothesBuilder13BlendGeometryEP7RpClumpPKcS3_ff");
+        const bool can = psclothes::s_forAll && psclothes::s_name;
+        if (can && b3) aml->Hook((void*)b3, (void*)&psclothes::Blend3, (void**)&psclothes::s_orig3);
+        if (can && b2) aml->Hook((void*)b2, (void*)&psclothes::Blend2, (void**)&psclothes::s_orig2);
+        PS_FileLog("clothes guard: %s", can && (b3 || b2) ? "on" : "not available");
+    }
+    {   // 1.6.25: hook the BL call sites of AND_TouchEvent (CLEO inline-hooks the function itself; two inline hooks crashed with SIGBUS)
+        const uintptr_t fn = aml->GetSym(hGame, "_Z14AND_TouchEventiiii");
+        uintptr_t sites[16]; const int ns = pstouch::FindCallSites(fn, sites, 16);
+        int ok = 0;
+        for (int i = 0; i < ns; ++i)
+        {
+            void* org = nullptr;
+            if (aml->HookBL((void*)(sites[i] | 1), (void*)&HookOf_AND_TouchEvent, &org) && org) { if (!AND_TouchEvent) *(void**)&AND_TouchEvent = org; ++ok; }
+        }
+        if (!ok && fn) { HOOKSYM(AND_TouchEvent, hGame, "_Z14AND_TouchEventiiii"); }
+        PS_FileLog("touch: AND_TouchEvent %s (%d call site(s) hooked of %d)", ok ? "call sites" : (fn ? "inline hook (no call site found)" : "MISSING"), ok, ns);
+        logger->Info("touch: %d/%d AND_TouchEvent call site(s) hooked%s", ok, ns, ok ? "" : " - using the inline hook");
+    }
     HOOKSYM(RwCameraSetNearClipPlane, hGame, "_Z24RwCameraSetNearClipPlaneP8RwCameraf");
     if (g_cfg.worldPatch)
     {

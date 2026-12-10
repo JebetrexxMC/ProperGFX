@@ -9,7 +9,7 @@
 
 namespace pslight {
 
-struct Params { float minElevDeg = 12.f, maxElevDeg = 78.f, moonMaxElevDeg = 60.f; bool night = true; float nightStrength = 0.6f; };
+struct Params { float minElevDeg = 12.f, maxElevDeg = 78.f, moonMaxElevDeg = 60.f; bool night = true; float nightStrength = 0.35f; };
 struct Result { float dir[3] = { 0.f, 0.f, 1.f }; float strength = 0.f; bool moon = false; float elevDeg = 0.f; };
 
 inline float Smooth01(float x) { x = x < 0.f ? 0.f : (x > 1.f ? 1.f : x); return x * x * (3.f - 2.f * x); }

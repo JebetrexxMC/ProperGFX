@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PS_VERSION     "1.6.24"
+#define PS_VERSION     "1.6.25"
 #define PS_DIR_NAME    "TyFMCGFX"               // files/TyFMCGFX (1.4-1.5: files/TyFMCGFX, 1.3 and older: files/ProperShader - moved automatically)
 #define PS_INI_NAME    "TyFMCGFX.ini"           // 1.4-1.5: TyFMCGFX.ini, 1.3 and older: settings.ini (renamed automatically)
 #ifndef PS_BUTTON_MIN_OPACITY
@@ -129,13 +129,13 @@ struct PSSettings
     float shadowSoft   = 1.0f;       // PCF radius multiplier
     float shadowBias   = 1.0f;       // bias multiplier
     float shadowMinElev = 12.f, shadowMaxElev = 78.f, shadowMoonMaxElev = 60.f;   // 1.6.11 [Shadow] like Real Shadow Sun: never flat / never straight down
-    bool  shadowNight = true; float shadowNightStrength = 0.6f;                 // 1.6.11 [Shadow] ShadowsAtNight: the moon casts at night (never 'off')
+    bool  shadowNight = true; float shadowNightStrength = 0.35f;                 // 1.6.11 [Shadow] ShadowsAtNight: the moon casts at night (never 'off')
     float shadowMinSun = 0.05f;      // sun elevation (sin) below which shadows fade out (dusk/night)
     float sunSmoothing = 0.06f;      // low-pass on the sun direction (clock-mod steps)
     bool  shadowDebug  = false;      // overlay the shadow map in a corner
     int   sunSource    = 0;          // 0 = Auto (game's time-cycle sun vector, falls back to the light uniform), 1 = time-cycle sun only, 2 = light uniform only
     bool  shadowTimecyc = true;      // shadow strength follows timecyc.dat (the 'Shdw' column) by hour and weather
-    int   pedShadows = 1;             // 1.6.19 [Shadow] PedShadows: 1 = peds / player cast into the shadow map with their real animated mesh and
+    int   pedShadows = 0;             // 1.6.19 [Shadow] PedShadows: 1 = peds / player cast into the shadow map with their real animated mesh and
                                       //   Rockstar's own (thin, pixelated, flickering) ped shadow is switched off; 0 = Rockstar's ped shadow
     bool  fxVeryHigh = false;         // 1.6.19 [Shadow] FxQualityVeryHigh: the game's FX quality is held at Very High (like Simple Shadows by
                                       //   Dzeko): Rockstar's real-time shadow for every ped, not only the player (used with PedShadows = 0)
