@@ -159,6 +159,7 @@ uniform vec4 uD;      // bloom, rays, flare, (unused)
 uniform vec4 uE;      // vignette, vigSize, grain, chromatic
 uniform vec4 uF;      // cas, tilt, underwater, lut
 uniform vec4 uG;      // celAmt, celLevels, outline, outlineThr
+uniform vec4 uCC0; uniform vec4 uCC1; uniform vec4 uCC2;   // 1.6.26 colorcycle live correction rows (r, g, b, add)
 uniform vec4 uH;      // vhs, tiltFocus, tiltWidth, (unused)
 uniform vec4 uSun;    // x, y, visibility, decay
 uniform vec4 uSR;     // 1.6.4 sun rays: samples, density, weight
@@ -492,6 +493,8 @@ void main(){
     col = mix(o, r, uP4.x);
   }
 #endif
+  // 1.6.26: live colorcycle.dat edits (identity / off unless the file was changed while the game runs)
+  if (uH.w > 0.5) col = vec3(dot(uCC0.xyz, col) + uCC0.w, dot(uCC1.xyz, col) + uCC1.w, dot(uCC2.xyz, col) + uCC2.w);
 #ifdef FX_LUT
   col = mix(col, applyLut(col), uF.w);
 #endif

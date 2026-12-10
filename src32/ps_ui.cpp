@@ -320,7 +320,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Sun smoothing", &s.sunSmoothing, 0.005f, 1.f, "%.3f");
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
-        Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
+        Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc); Check("Live timecyc.dat / colorcycle.dat (edits apply without restart)", &s.timecycLive);
         Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         Note("Sun source Auto = the game's time-cycle sun vector (follows the game clock). Strength can follow the Shdw column of timecyc.dat.");
         Note("Dynamic Shadow: houses, trees, buildings and objects cast smooth soft-edged shadows every frame from the sun (moon at night). Made light for low-end phones: one 4-tap smooth filter, nearest casters first. Pedestrians do not cast.");

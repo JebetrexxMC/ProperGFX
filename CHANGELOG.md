@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.26
+
+- Live timecyc.dat / colorcycle.dat: the mod now watches `files/data/timecyc.dat` and `files/data/colorcycle.dat` (or `colorcyc.dat`) while the game runs. When you save an edited copy, the changed values are applied within about a second, without restarting. You can keep working on the original file and customise it as you go.
+- timecyc.dat edits are written into the game's own time-cycle tables (ambient, sky, sun, clouds, water, fog, far clip, post FX, shadows, directional multiplier and so on). At start-up the mod checks each column of your file against what the game loaded and works out how the game stores it. Only columns that match exactly are written, so a column the mod cannot identify is never touched. The `Dir` RGB columns are not used by the mobile game and are skipped.
+- colorcycle.dat edits are written into the game's colour-grade tables (CTimeCycle::m_vRedGrade / m_vGreenGrade / m_vBlueGrade). If those tables cannot be matched, the change is applied as a colour correction in the mod's final post-process pass instead.
+- Shadow strength and night adaptation follow the edited timecyc.dat straight away.
+- GTASA Timecyc24 (24-hour time cycle) is supported. When that mod is loaded, `timecyc_24h.dat` and `colorcycle_24h.dat` are watched and written into its tables.
+- Clock jumps (for example the SET_TIME_OF_DAY opcode or the time-lapse when you set day/night) snap the shadow sun direction instead of sweeping it.
+- Option: Settings > "Live timecyc.dat / colorcycle.dat", ini `[Timecyc] LiveReload=1`. The log (`files/TyFMCGFX/tyfmcgfx_log.txt`) shows `timecyc live:` and `colorcycle live:` lines with how many columns were matched and how many values each reload wrote.
+
 ## 1.6.25
 
 - 64-bit: the mod could fail to load at all (no menu, no lighting, no post process). The library imported the GLES 3.0 functions glBindSampler, glBlitFramebuffer, glGenSamplers, glSamplerParameteri and glDeleteSamplers directly, but it only depends on libGLESv2.so. On devices where libGLESv2.so does not export them, the library could not be loaded. They are now looked up at run time with eglGetProcAddress. If one is missing, that call is skipped.

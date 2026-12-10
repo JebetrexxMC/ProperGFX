@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.25 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.26 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,16 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.26
+
+- Live timecyc.dat / colorcycle.dat: the mod now watches `files/data/timecyc.dat` and `files/data/colorcycle.dat` (or `colorcyc.dat`) while the game runs. When you save an edited copy, the changed values are applied within about a second, without restarting. You can keep working on the original file and customise it as you go.
+- timecyc.dat edits are written into the game's own time-cycle tables (ambient, sky, sun, clouds, water, fog, far clip, post FX, shadows, directional multiplier and so on). At start-up the mod checks each column of your file against what the game loaded and works out how the game stores it. Only columns that match exactly are written, so a column the mod cannot identify is never touched. The `Dir` RGB columns are not used by the mobile game and are skipped.
+- colorcycle.dat edits are written into the game's colour-grade tables (CTimeCycle::m_vRedGrade / m_vGreenGrade / m_vBlueGrade). If those tables cannot be matched, the change is applied as a colour correction in the mod's final post-process pass instead.
+- Shadow strength and night adaptation follow the edited timecyc.dat straight away.
+- GTASA Timecyc24 (24-hour time cycle) is supported. When that mod is loaded, `timecyc_24h.dat` and `colorcycle_24h.dat` are watched and written into its tables.
+- Clock jumps (for example the SET_TIME_OF_DAY opcode or the time-lapse when you set day/night) snap the shadow sun direction instead of sweeping it.
+- Option: Settings > "Live timecyc.dat / colorcycle.dat", ini `[Timecyc] LiveReload=1`. The log (`files/TyFMCGFX/tyfmcgfx_log.txt`) shows `timecyc live:` and `colorcycle live:` lines with how many columns were matched and how many values each reload wrote.
 
 ## 1.6.25
 

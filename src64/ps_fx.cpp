@@ -1,4 +1,5 @@
 #include "ps_fx.h"
+const float* PS_ColorcycleRows();   // 1.6.25 main.cpp: 12 floats (3 rows r,g,b,add) or nullptr = off
 #include "ps_glsl.h"
 #include <set>
 #include "ps_log.h"
@@ -551,7 +552,7 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     Set4(P, "uE", s.vignetteStrength.v, s.vignetteSize, s.grainStrength, s.chromaticStrength);
     Set4(P, "uF", s.casStrength, wantDof ? s.tiltStrength : 0.f, wantUnder ? fi.underwater * s.underwaterStrength : 0.f, s.lutAmount);
     Set4(P, "uG", s.celAmount, s.celLevels, s.outlineStrength, s.outlineThreshold);
-    Set4(P, "uH", s.vhsStrength, 0.f, 0.f, 0.f);
+    { const float* cc = PS_ColorcycleRows(); Set4(P, "uH", s.vhsStrength, 0.f, 0.f, cc ? 1.f : 0.f); if (cc) { Set4(P, "uCC0", cc[0], cc[1], cc[2], cc[3]); Set4(P, "uCC1", cc[4], cc[5], cc[6], cc[7]); Set4(P, "uCC2", cc[8], cc[9], cc[10], cc[11]); } }   // 1.6.25
     Set4(P, "uEN", s.enhanceClarity, 0.f, s.enhanceDenoise, s.enhanceRadius);
     Set4(P, "uTM", s.tmStrength, s.tmContrast, s.tmSaturation, s.tmWhite);
     Set4(P, "uP1", s.cbS[0], s.cbS[1], s.cbS[2], s.techSat);

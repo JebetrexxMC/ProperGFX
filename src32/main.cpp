@@ -1,7 +1,9 @@
-// TyFMCGFX (v1.6.25, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.26, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
+#include <dlfcn.h>
+#include "ps_timecyc_live.h"
 #include "ps_timecyc.h"
 #include "ps_touchhook.h"
 #include "ps_clothesguard.h"
@@ -51,7 +53,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.25, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.26, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -69,6 +71,7 @@ static unsigned char* g_pAmbR = nullptr; static unsigned char* g_pAmbG = nullptr
 static char g_filesDir[512] = "";   // 1.6.25 Android/data/<pkg>/files (timecyc.dat)
 static unsigned char* g_pShdwTable = nullptr;  // CTimeCycle::m_nShadowStrength[8 hours][23 weathers] = the 'Shdw' column of timecyc.dat
 static void UpdateTimecycStrength();
+static void TimecycLiveTick();   // 1.6.26
 static short* g_pWeatherOld = nullptr; static short* g_pWeatherNew = nullptr; static float* g_pWeatherInterp = nullptr;
 
 static PSSettings g_cfg;
@@ -288,6 +291,7 @@ static void OnFrame()
     // time of day -> live Day/Night values
     float nf = (g_pClockH && g_pClockM && *g_pClockH < 24 && *g_pClockM < 60) ? PS_NightFactor(*g_pClockH, *g_pClockM) : 0.f;
     PS_UpdateLive(g_cfg, nf);
+    TimecycLiveTick();   // 1.6.26
     float wet = g_pWetRoads ? *g_pWetRoads : 0.f;
     World_SetEnabled(g_cfg.enabled);
     Shadow_SetDepthService(psor::WantsDepth());   // 1.6.20 Other Render
@@ -372,19 +376,36 @@ static void OnFrame()
 // and turns it into a gentle multiplier (relative to the strongest value in the file) so a modded timecyc.dat / storms / fog change how dark the shadows are.
 // (The sun DIRECTION is not stored in timecyc.dat: the time-cycle code computes it from the clock - that is CTimeCycle::m_VectorToSun, used above.)
 static pstc::Table g_tc; static bool g_tcReady = false;
+static pstcl::Live g_tcl; static void* g_hGameTcl = nullptr; static const float* g_ccRows = nullptr;   // 1.6.26 live timecyc / colorcycle
+static void* g_hTc24 = nullptr;   // 1.6.26: GTASA Timecyc24 (24-hour time cycle) loaded - its tables / *_24h.dat are live
+static uintptr_t TclSym(const char* s) { if (g_hTc24) return (uintptr_t)dlsym(g_hTc24, s); return g_hGameTcl ? (uintptr_t)aml->GetSym(g_hGameTcl, s) : 0; }
+const float* PS_ColorcycleRows() { return g_ccRows; }
+static void TimecycLiveTick()
+{
+    if (!g_cfg.timecycLive || !g_pClockH || !g_pClockM || !g_pWeatherOld || !g_pWeatherNew || !g_pWeatherInterp) { g_ccRows = nullptr; return; }
+    if (!g_tcl.started)
+    {   // the game has loaded its time cycle once the shadow table is filled
+        bool loaded = pstcl::GameLoaded(g_tcl);
+        if (!loaded) return;
+        pstcl::Start(g_tcl, &PS_FileLog);
+    }
+    else if (pstcl::Poll(g_tcl, &PS_FileLog) & 1) g_tcReady = false;   // re-read the shadow strength / ambient from the edited file
+    const int t = (int)*g_pClockH * 60 + (int)*g_pClockM;
+    g_ccRows = pstcl::ColorCorrection(g_tcl, t, *g_pWeatherOld, *g_pWeatherNew, *g_pWeatherInterp);
+}
 static void UpdateTimecycStrength()
 {
     if (!g_pClockH || !g_pClockM || !g_pWeatherOld || !g_pWeatherNew || !g_pWeatherInterp) { Shadow_SetTimecyc(1.f, -1, 0, false); return; }
     if (!g_tcReady)
     {   // 1.6.25: the user's files/data/timecyc.dat first (custom time cycles), else the game's tables in memory
         g_tcReady = true;
-        if (!g_filesDir[0] || !pstc::LoadFile(g_tc, g_filesDir))
+        if (!g_filesDir[0] || !pstc::LoadFile(g_tc, g_filesDir, g_tcl.nH))
         {
-            if (!g_pShdwTable) { g_tcReady = false; Shadow_SetTimecyc(1.f, -1, 0, false); return; }
+            if (!g_pShdwTable || g_tcl.tc24) { g_tcReady = false; Shadow_SetTimecyc(1.f, -1, 0, false); return; }
             pstc::FromMemory(g_tc, g_pShdwTable, g_pAmbR, g_pAmbG, g_pAmbB);
-            logger->Info("timecyc: %s not found / not 184 rows (%d) - using the game's time cycle", g_tc.path, g_tc.rows);
+            logger->Info("timecyc: %s not found / not complete (%d rows) - using the game's time cycle", g_tc.path, g_tc.rows);
         }
-        else logger->Info("timecyc: read %s (184 rows)", g_tc.path);
+        else logger->Info("timecyc: read %s (%d rows)", g_tc.path, g_tc.rows);
         if (g_tc.colorcycle) logger->Info("timecyc: data/colorcycle.dat present (applied by the game)");
     }
     const int t = (int)*g_pClockH * 60 + (int)*g_pClockM;
@@ -821,6 +842,10 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     { size_t l = strlen(files); if (l > 1 && files[l - 1] == '/') files[l - 1] = 0; }
     snprintf(g_dir, sizeof(g_dir), "%s/" PS_DIR_NAME, files);
     snprintf(g_filesDir, sizeof(g_filesDir), "%s", files);   // 1.6.25 files/data/timecyc.dat
+    g_hGameTcl = hGame;
+    g_hTc24 = dlopen("libTimecyc24.so", RTLD_NOW | RTLD_NOLOAD);   // only if that mod is already loaded
+    if (g_hTc24 && !dlsym(g_hTc24, "CTimeCycle__m_nShadowStrength")) g_hTc24 = nullptr;
+    pstcl::Init(g_tcl, g_filesDir, &TclSym, g_hTc24 != nullptr);
     MigrateOldFolder(files, g_dir);         // 1.3 and older: files/ProperShader/settings.ini -> files/TyFMCGFX/TyFMCGFX.ini
     mkdir(g_dir, 0777);
     {   // kill-switch: create TyFMCGFX/disable.txt to make the mod do nothing at all

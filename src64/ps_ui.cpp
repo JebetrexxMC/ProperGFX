@@ -549,7 +549,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         SliderF("Sun smoothing", &s.sunSmoothing, 0.005f, 1.f, "%.3f");
         Check("Show shadow map (debug)", &s.shadowDebug);
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
-        Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc);
+        Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc); Check("Live timecyc.dat / colorcycle.dat (edits apply without restart)", &s.timecycLive);
         Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         SliderF("Shadow tint amount", &s.shadowTint, 0.f, 1.f);
         SliderF("Tint red", &s.shadowTintR, 0.f, 1.f); SliderF("Tint green", &s.shadowTintG, 0.f, 1.f); SliderF("Tint blue", &s.shadowTintB, 0.f, 1.f);
