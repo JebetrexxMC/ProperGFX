@@ -551,6 +551,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         Combo("Sun source", &s.sunSource, PS_SunSourceNames, PS_SunSourceCount);
         Check("Strength follows timecyc.dat (hour / weather)", &s.shadowTimecyc); Check("Live timecyc.dat / colorcycle.dat (edits apply without restart)", &s.timecycLive);
         Check("Rockstar real-time shadow (Advanced: one per ped/car, none for peds in cars; off = round shadow only)", &s.rockstarSunShadows);
+        Check("Aim Rockstar shadow at the sun / moon (same as world shadows)", &s.rockstarSunAlign);
         Check("Crash check (log only - shadows are never switched off)", &s.shadowGuard);
         SliderF("Shadow tint amount", &s.shadowTint, 0.f, 1.f);
         SliderF("Tint red", &s.shadowTintR, 0.f, 1.f); SliderF("Tint green", &s.shadowTintG, 0.f, 1.f); SliderF("Tint blue", &s.shadowTintB, 0.f, 1.f);

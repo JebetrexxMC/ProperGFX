@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.29
+
+- CJ and car shadow now follow the same sun as the world shadows, which is how Real Shadow Sun 2.7 (`docs/libRealShadowSun.so`) works. Its hooks were studied: CTimeCycle::Update, CShadows::StoreRealTimeShadow, CShadows::StoreShadowForPedObject and CRealTimeShadow::SetLightProperties. It does not draw its own CJ shadow. It re-aims Rockstar's real-time shadow at its clamped sun or moon. TyFMCGFX now does the same with new code. It uses the light the world shadow map already uses (`pslight::FromSun`: MinElevation..MaxElevation, moon at night), and puts it into:
+  - the light CJ or the car is rendered from into Rockstar's shadow texture (`CRealTimeShadow::SetLightProperties`);
+  - the six front, side and displacement values that place that texture on the ground (`StoreRealTimeShadow`), and the round ped shadow (`StoreShadowForPedObject`).
+- This targets the blocky CJ silhouette that pointed somewhere else and the shadow stretched across the whole map at sunrise and sunset. Rockstar aimed it at the raw game sun: almost flat at dawn and dusk, below the ground at night, and not the same direction as the mod's shadows.
+- The mobile build's argument order and units are not assumed. The mod compares the original values with what the raw game sun gives, and applies only the difference. Calls that do not match (scripts, cutscenes) are left alone.
+- Setting: Settings > "Aim Rockstar shadow at the sun / moon", ini `[Shadow] RockstarSunAlign=1` (default, needs `RockstarRealTimeShadow=1`).
+- Log: `rockstar sun align: SetLightProperties hook=1` at start-up, and about every 30 s `rockstar sun align: args replaced=.. kept=.. light replaced=.. kept=.. (deg=.. rad=..) az a->b el c->d sun=(..) used=(..)`.
+
 ## 1.6.28
 
 - Player shadow: Rockstar's real-time shadow is kept again. With Settings > Display > Shadows on Advanced, that is the full-shape CJ shadow, which follows every pose. 1.6.27 had turned it off. The mod now makes sure each ped and each car has only one shadow.

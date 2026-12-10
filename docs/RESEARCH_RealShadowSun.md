@@ -23,3 +23,13 @@ Tools: Ghidra 12.2 headless (auto-analysis + decompiler export), `readelf`, stri
 * **What gets logged** (`common/ps_runlog.h`, `main.cpp`): GPU vendor / renderer / GLES version / highp support / texture units / varyings / extensions; every ini value that matters; every hooked symbol with its address (or "MISSING"); and every ~5 s of gameplay one line each for shadows (captured / replayed / rejected and why), sun (time, direction, elevation, source), DoF (depth pass draws), wind and clouds.
 * **Crash guard reworked**: a tripped guard now only puts shadows in safe mode for **this** launch (the file is removed), and it clears itself after 120 survived replays. Before, one crash kept shadows off on every later launch, which looked like "shadows never work".
 * The shadow pipeline itself (capture + replay of world draws, shader-patched receivers) already followed the same idea as Real Shadow Sun; the log now shows which step fails on a given phone.
+
+## 1.6.29: how its CJ and vehicle shadow works
+
+Exported hooks: `HookOf_CTimeCycle__Update`, `HookOf_CShadows__StoreShadowForPedObject`, `HookOf_CShadows__StoreRealTimeShadow` and `HookOf_CRealTimeShadow__SetLightProperties`.
+- Update: reads `CTimeCycle::m_VectorToSun[m_CurrentStoredValue]` (UseGameSun) or a clock-based sun path (SunPathTilt). Elevation is `asin(z)`, in degrees, clamped to MinElev..MaxElev; azimuth is `atan2`. The front, side and displacement values are written into all 16 `CTimeCycle::m_fShadowFront/Side/DisplacementX/Y` slots.
+- StoreRealTimeShadow and StoreShadowForPedObject: the six floats are replaced by those values, then the original is called.
+- SetLightProperties: azimuth = sun azimuth + offset and elevation = sun elevation + offset, times 0.0174533 (degrees to radians) unless a flag is set.
+- Conclusion: the car and CJ shadows in its preview are Rockstar's own real-time shadow, re-aimed. They are not a custom shadow.
+
+TyFMCGFX 1.6.29 (`common/ps_rtsun.h`) applies the same idea with its own code. It applies only a delta, so it does not depend on mobile argument units. None of its code or strings are used.

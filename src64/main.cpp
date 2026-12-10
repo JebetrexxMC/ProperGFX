@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.28, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.29, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -56,7 +56,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.28, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.29, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -642,6 +642,8 @@ template <typename F> static bool HookGot(const char* sym, F hook, F* orig);
 static bool IsPedEntity(const void* e) { return e && (((unsigned)*(const unsigned char*)((const char*)e + 0x5a)) & 7u) == 3u; }
 // 1.6.28: Rockstar's own shadows, one per object - see common/ps_rsshadow.h. [Shadow] RockstarRealTimeShadow.
 #include "../common/ps_rsshadow.h"
+#include "../common/ps_rtsun.h"   // 1.6.29: Rockstar shadow aimed like the world shadows (Real Shadow Sun approach)
+static bool RockstarAlign() { return g_cfg.enabled && g_cfg.rockstarSunShadows && g_cfg.rockstarSunAlign; }
 static bool RockstarRTOff() { return g_cfg.enabled && !g_cfg.rockstarSunShadows; }
 static bool RockstarFilter() { return g_cfg.enabled && g_cfg.rockstarSunShadows; }
 static unsigned g_rtBlocked = 0, g_rtInCar = 0, g_blobSkipped = 0, g_vehBlobSkipped = 0;
@@ -662,6 +664,7 @@ DECL_HOOKi(CShadows_StoreRealTimeShadow, void* phys, float a, float b, float c, 
     {
         if (PSRS_PedInClosedVehicle(phys)) return 0;
         PSRS_MarkRealTime(phys);
+        if (RockstarAlign()) psrt::Args(a, b, c, d, e, f);       // 1.6.29: same light as the world shadows
     }
     return CShadows_StoreRealTimeShadow(phys, a, b, c, d, e, f);
 }
@@ -675,7 +678,7 @@ DECL_HOOKv(CShadows_StoreShadowForPedObject, void* ent, float a, float b, float 
     if (ent && RockstarFilter())
     {
         if (PSRS_PedInClosedVehicle(ent)) { ++g_blobSkipped; return; }
-        if (PSRS_HasRealTime(ent)) { ++g_blobSkipped; return; }      // the real-time silhouette is already there: no second shadow
+        if (PSRS_HasRealTime(ent)) { ++g_blobSkipped; return; }      // the real-time silhouette is already there: no second shadow    if (RockstarAlign()) psrt::Args(a, b, c, d, e, f);       // 1.6.29: the round shadow leans the same way too
     }
     CShadows_StoreShadowForPedObject(ent, a, b, c, d, e, f);
 }
@@ -684,12 +687,29 @@ DECL_HOOKv(CShadows_StoreShadowForVehicle, void* veh, int type)
     if (veh && RockstarFilter() && PSRS_HasRealTime(veh)) { ++g_vehBlobSkipped; return; }   // e.g. JPatch FixVehicleShadows + Advanced
     CShadows_StoreShadowForVehicle(veh, type);
 }
+DECL_HOOKp(CRealTimeShadow_SetLightProperties, void* self, float az, float el, bool upd)
+{   // 1.6.29: the light CJ / the car is rendered from into the shadow texture = the clamped sun / moon (no flat or upside-down light)
+    if (self && RockstarAlign()) psrt::Light(az, el);
+    return CRealTimeShadow_SetLightProperties(self, az, el, upd);
+}
 static void RockstarShadowFrame()   // game thread, once per RenderScene
 {
     PSRS_NextFrame();
+    {
+        const float* sun = nullptr;
+        if (g_pVectorToSun && g_pSunIndex) { const int idx = *g_pSunIndex; if (idx >= 0 && idx < 16) sun = g_pVectorToSun + idx * 3; }
+        pslight::Params lp; lp.minElevDeg = g_cfg.shadowMinElev; lp.maxElevDeg = g_cfg.shadowMaxElev; lp.moonMaxElevDeg = g_cfg.shadowMoonMaxElev;
+        lp.night = g_cfg.shadowNight; lp.nightStrength = g_cfg.shadowNightStrength;
+        psrt::Update(sun, lp, RockstarAlign());
+    }
     static unsigned n = 0;
     if ((++n % 1800u) == 0u)
         PS_FileLog("rockstar shadow: filter=%d rtBlocked=%u rtInCar=%u pedBlobSkipped=%u carBlobSkipped=%u", (int)RockstarFilter(), g_rtBlocked, g_rtInCar, g_blobSkipped, g_vehBlobSkipped);
+    if ((n % 1800u) == 0u && RockstarAlign())
+        PS_FileLog("rockstar sun align: args replaced=%u kept=%u light replaced=%u kept=%u (deg=%u rad=%u) az %.3f->%.3f el %.3f->%.3f sun=(%.2f %.2f %.2f) used=(%.2f %.2f %.2f)",
+                   psrt::S.argsReplaced, psrt::S.argsKept, psrt::S.lightReplaced, psrt::S.lightKept, psrt::S.deg, psrt::S.rad,
+                   psrt::S.lastAzIn, psrt::S.lastAzOut, psrt::S.lastElIn, psrt::S.lastElOut,
+                   psrt::S.game[0], psrt::S.game[1], psrt::S.game[2], psrt::S.ours[0], psrt::S.ours[1], psrt::S.ours[2]);
 }
 static void SetupRockstarShadowHooks(void* hGame)
 {
@@ -705,6 +725,10 @@ static void SetupRockstarShadowHooks(void* hGame)
     if (b) HOOKSYM(CShadows_StoreRealTimeShadow, hGame, kRt);
     if (po) HOOKSYM(CShadows_StoreShadowForPedObject, hGame, kPo);
     if (ve) HOOKSYM(CShadows_StoreShadowForVehicle, hGame, kVe);
+    const char* kLp = "_ZN15CRealTimeShadow18SetLightPropertiesEffb";
+    const bool lpOk = aml->GetSym(hGame, kLp) != 0;
+    if (lpOk) HOOKSYM(CRealTimeShadow_SetLightProperties, hGame, kLp);
+    PS_FileLog("rockstar sun align: SetLightProperties hook=%d (RockstarSunAlign=%d)", (int)lpOk, (int)g_cfg.rockstarSunAlign);
     PS_FileLog("rockstar sun shadow: hooks DoShadowThisFrame=%d StoreRealTimeShadow=%d CRealTimeShadow::Update=%d StoreShadowForPedObject=%d StoreShadowForVehicle=%d (RockstarRealTimeShadow=%d)",
                (int)a, (int)b, (int)u, (int)po, (int)ve, (int)g_cfg.rockstarSunShadows);
 }
