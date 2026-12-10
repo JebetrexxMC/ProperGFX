@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.26, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.27, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -53,7 +53,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.26, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.27, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -550,21 +550,29 @@ template <typename F> static bool HookGot(const char* sym, F hook, F* orig);
 // FxQualityVeryHigh (Simple Shadows by Dzeko writes Fx_c::m_FxQuality = FX_QUALITY_VERY_HIGH on PC): Rockstar's real-time shadow for every
 //   ped, not only the player (CRealTimeShadowManager::DoShadowThisFrame) - for PedShadows = 0.
 static bool IsPedEntity(const void* e) { return e && (((unsigned)*(const unsigned char*)((const char*)e + 0x36)) & 7u) == 3u; }
-static bool RockstarPedShadowOff() { return g_cfg.enabled && g_cfg.pedShadows == 1 && pspc::Working(); }
+// 1.6.26: Rockstar's real-time sun shadow (CRealTimeShadowManager: the projected silhouette of CJ / peds / bikes thrown toward the sun)
+//   is off by default: it doubled the shadow under cars and showed drivers' shadows through the car. The plain Rockstar shadows stay
+//   (the round shadow under a ped's feet - CShadows::StoreShadowForPedObject - and the car shadow). [Shadow] RockstarSunShadows = 1 restores it.
+static bool RockstarSunShadowOff() { return g_cfg.enabled && !g_cfg.rockstarSunShadows; }
+static unsigned g_rtBlocked = 0;
 DECL_HOOKv(CRealTimeShadowManager_DoShadowThisFrame, void* self, void* phys)
 {
-    if (IsPedEntity(phys) && RockstarPedShadowOff()) return;
+    if (phys && RockstarSunShadowOff()) { ++g_rtBlocked; return; }   // no keep-alive -> the game falls back to the round shadow
     CRealTimeShadowManager_DoShadowThisFrame(self, phys);
 }
 DECL_HOOKi(CShadows_StoreRealTimeShadow, void* phys, float a, float b, float c, float d, float e, float f)
 {
-    if (IsPedEntity(phys) && RockstarPedShadowOff()) return 0;
+    if (phys && RockstarSunShadowOff()) return 0;                    // one already alive fades out and is released by the game
     return CShadows_StoreRealTimeShadow(phys, a, b, c, d, e, f);
 }
-DECL_HOOKv(CShadows_StoreShadowForPedObject, void* ent, float a, float b, float c, float d, float e, float f)
+static void SetupRockstarShadowHooks(void* hGame)
 {
-    if (RockstarPedShadowOff()) return;
-    CShadows_StoreShadowForPedObject(ent, a, b, c, d, e, f);
+    const char* kDo = "_ZN22CRealTimeShadowManager17DoShadowThisFrameEP9CPhysical";
+    const char* kRt = "_ZN8CShadows19StoreRealTimeShadowEP9CPhysicalffffff";
+    const bool a = aml->GetSym(hGame, kDo) != 0, b = aml->GetSym(hGame, kRt) != 0;
+    if (a) HOOKSYM(CRealTimeShadowManager_DoShadowThisFrame, hGame, kDo);
+    if (b) HOOKSYM(CShadows_StoreRealTimeShadow, hGame, kRt);
+    PS_FileLog("rockstar sun shadow: hooks DoShadowThisFrame=%d StoreRealTimeShadow=%d (RockstarSunShadows=%d)", (int)a, (int)b, (int)g_cfg.rockstarSunShadows);
 }
 static void* g_fxObj = nullptr; static void (*g_fxSet)(void*, int) = nullptr; static int (*g_fxGet)(void*) = nullptr;
 static int g_fxPrev = -1; static unsigned g_fxTick = 0;
@@ -582,24 +590,6 @@ static void (*o_glUseProgram)(GLuint) = nullptr;
 static void h_glUseProgram(GLuint p) { o_glUseProgram(p); pspc::OnUseProgram(p); }
 static void (*o_glUniform4fv)(GLint, GLsizei, const GLfloat*) = nullptr;
 static void h_glUniform4fv(GLint l, GLsizei c, const GLfloat* v) { o_glUniform4fv(l, c, v); pspc::OnUniform4fv(l, c, v); }
-static void SetupPedShadowHooks(void* hGame)
-{
-    const char* kDo = "_ZN22CRealTimeShadowManager17DoShadowThisFrameEP9CPhysical";
-    const char* kRt = "_ZN8CShadows19StoreRealTimeShadowEP9CPhysicalffffff";
-    const char* kPo = "_ZN8CShadows23StoreShadowForPedObjectEP7CEntityffffff";
-    const bool a = aml->GetSym(hGame, kDo) != 0, b = aml->GetSym(hGame, kRt) != 0, c = aml->GetSym(hGame, kPo) != 0;
-    if (a) HOOKSYM(CRealTimeShadowManager_DoShadowThisFrame, hGame, kDo);
-    if (b) HOOKSYM(CShadows_StoreRealTimeShadow, hGame, kRt);
-    if (c) HOOKSYM(CShadows_StoreShadowForPedObject, hGame, kPo);
-    const bool u = HookGot("glUseProgram", &h_glUseProgram, &o_glUseProgram);
-    const bool f = HookGot("glUniform4fv", &h_glUniform4fv, &o_glUniform4fv);
-    pspc::SetHooked(u && f);
-    SET_TO(g_fxObj, aml->GetSym(hGame, "g_fx"));
-    SET_TO(g_fxSet, aml->GetSym(hGame, "_ZN4Fx_c12SetFxQualityE12FxQuality_e"));
-    SET_TO(g_fxGet, aml->GetSym(hGame, "_ZN4Fx_c12GetFxQualityEv"));
-    PS_FileLog("ped shadow: hooks DoShadowThisFrame=%d StoreRealTimeShadow=%d StoreShadowForPedObject=%d glUseProgram=%d glUniform4fv=%d | FX quality g_fx=%p set=%p get=%p",
-               (int)a, (int)b, (int)c, (int)u, (int)f, g_fxObj, (void*)g_fxSet, (void*)g_fxGet);
-}
 
 DECL_HOOKv(RenderScene, bool b)
 {
@@ -951,6 +941,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         logger->Info("touch: %d/%d AND_TouchEvent call site(s) hooked%s", ok, ns, ok ? "" : " - using the inline hook");
     }
     HOOKSYM(RwCameraSetNearClipPlane, hGame, "_Z24RwCameraSetNearClipPlaneP8RwCameraf");
+    SetupRockstarShadowHooks(hGame);   // 1.6.26
     if (g_cfg.worldPatch)
     {
         HOOKSYM(RQ_Command_rqDrawIndexed, hGame, "_Z24RQ_Command_rqDrawIndexedRPc");   // always: free while not capturing, lets Medium/High switch shadows on live

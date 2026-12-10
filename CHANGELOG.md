@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.27
+
+- Shadows: the game's real-time sun shadow is now off by default. This is the projected silhouette of CJ and peds that Rockstar's CRealTimeShadowManager throws toward the sun. It showed as a second dark CJ shape next to the player, a doubled shadow on cars, and drivers' shadows showing through the car body. 1.6.25 had removed the hooks that controlled it, so it came back with the game's own shadow setting. Now only Rockstar's round shadow under a ped's feet and the normal car shadow remain. Peds inside a car get no shadow of their own, as in the stock game.
+- To get the silhouette back: Settings > "Rockstar sun shadow on peds", ini `[Shadow] RockstarSunShadows=1`. The log shows a `rockstar sun shadow: hooks ...` line.
+
 ## 1.6.26
 
 - Live timecyc.dat / colorcycle.dat: the mod now watches `files/data/timecyc.dat` and `files/data/colorcycle.dat` (or `colorcyc.dat`) while the game runs. When you save an edited copy, the changed values are applied within about a second, without restarting. You can keep working on the original file and customise it as you go.

@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.26 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.27 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,11 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.27
+
+- Shadows: the game's real-time sun shadow is now off by default. This is the projected silhouette of CJ and peds that Rockstar's CRealTimeShadowManager throws toward the sun. It showed as a second dark CJ shape next to the player, a doubled shadow on cars, and drivers' shadows showing through the car body. 1.6.25 had removed the hooks that controlled it, so it came back with the game's own shadow setting. Now only Rockstar's round shadow under a ped's feet and the normal car shadow remain. Peds inside a car get no shadow of their own, as in the stock game.
+- To get the silhouette back: Settings > "Rockstar sun shadow on peds", ini `[Shadow] RockstarSunShadows=1`. The log shows a `rockstar sun shadow: hooks ...` line.
 
 ## 1.6.26
 
