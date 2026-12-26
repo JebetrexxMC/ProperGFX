@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.31, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.32, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -54,7 +54,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.31, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.32, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -225,9 +225,14 @@ static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi, GLuint ca
         Mat4Mul(proj, vr, f.vp);
         if (Mat4Inv(f.vp, f.ivp))
         {
-            f.haveCam = true; memcpy(f.cam, cam, sizeof(cam));
-            float fx = -view[2], fy = -view[6], fz = -view[10], l = sqrtf(fx * fx + fy * fy + fz * fz);
-            if (l > 1e-4f && isfinite(l)) { f.fwd[0] = fx / l; f.fwd[1] = fy / l; f.fwd[2] = fz / l; }
+            // 1.6.32: vr drops the translation, so p is relative to the EYE of the view; the world position (ground grid) must use the
+            //   same eye (-R^T t), not the CameraPosition uniform, or the ground mask is shifted by the gap
+            float eye[3]; for (int i = 0; i < 3; ++i) eye[i] = -(view[i * 4 + 0] * view[12] + view[i * 4 + 1] * view[13] + view[i * 4 + 2] * view[14]);
+            const bool eyeOk = isfinite(eye[0]) && isfinite(eye[1]) && isfinite(eye[2]);
+            f.haveCam = true; memcpy(f.cam, eyeOk ? eye : cam, sizeof(cam));
+            if (!psor::FwdFromIVP(f.ivp, f.fwd)) {
+                float fx = -view[2], fy = -view[6], fz = -view[10], l = sqrtf(fx * fx + fy * fy + fz * fz);
+                if (l > 1e-4f && isfinite(l)) { f.fwd[0] = fx / l; f.fwd[1] = fy / l; f.fwd[2] = fz / l; } }
         }
     }
     if (g_pVectorToSun && g_pSunIndex) { int idx = *g_pSunIndex; if (idx >= 0 && idx < 16) { const float* p = g_pVectorToSun + idx * 3; if (isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2])) { f.sun[0] = p[0]; f.sun[1] = p[1]; f.sun[2] = p[2]; } } }

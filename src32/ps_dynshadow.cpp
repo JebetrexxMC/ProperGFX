@@ -30,11 +30,11 @@ struct Attr  { GLint size = 0, type = 0, norm = 0, stride = 0; uintptr_t ptr = 0
 struct VAttr { Attr pos, uv; bool ok = false; };
 // 1.4.6: alphaRef = alpha-test threshold (0 = solid), *Gen = buffer generation at capture (bumped by the game's glBufferData / SubData / Delete)
 struct Draw  { GLuint ibo = 0, tex = 0; GLenum mode = GL_TRIANGLES; GLsizei count = 0; uintptr_t off = 0; Attr pos, uv; float obj[16]; GLint fbo = 0;
-               float alphaRef = 0.f; int wind = 0; uint32_t vboGen = 0, iboGen = 0, uvGen = 0; int maxIdx = -1; bool cacheable = false; };
+               float alphaRef = 0.f; int wind = 0; uint32_t vboGen = 0, iboGen = 0, uvGen = 0; int maxIdx = -1; bool cacheable = false; bool caster = true; };   // 1.6.32 caster false = camera depth only (cars)
 // A shadow caster remembered across frames. The game only draws what is in view, so a building behind you would stop casting into the view the moment you turn;
 // anything seen at the same place in two capture frames is treated as static and keeps casting while it is out of view.
 struct CEntry { Draw d; uint64_t key = 0; double seen = 0; int hits = 0, miss = 0; uint32_t seenCapture = 0; GLint vboSize = 0, iboSize = 0; bool dead = false, temp = false; float dist2 = 0.f; };
-struct FboInfo { GLint id = 0; int n = 0; float cam[3] = {0, 0, 0}; float view[16], proj[16]; bool haveCam = false, haveVP = false; };
+struct FboInfo { GLint id = 0; int n = 0; float cam[3] = {0, 0, 0}; float view[16], proj[16]; bool haveCam = false, haveVP = false, vpWeak = false; };   // 1.6.32 vpWeak: first view, eye not checked (fallback)
 
 struct Prog { GLuint id = 0; GLint uLVP = -1, uObj = -1, uTex = -1, uAlpha = -1, uUvScale = -1, uWindA = -1, uWindB = -1, uWind = -1; };
 
@@ -294,7 +294,7 @@ void Commit()
     G.temp.reserve(G.draws.size());
     for (const Draw& d : G.draws)
     {
-        if (d.fbo != main->id) continue;
+        if (d.fbo != main->id || !d.caster) continue;
         G.temp.emplace_back(); CEntry& e = G.temp.back();
         e.d = d; e.seenCapture = G.captureId; e.temp = true;
         const float dx = d.obj[12] - G.cam[0], dy = d.obj[13] - G.cam[1], dz = d.obj[14] - G.cam[2];
@@ -664,12 +664,15 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     // 1.6.9: peds (skinned, above) and vehicles already get Rockstar's own shadow, which SunShadows turns toward the sun -
     //   Shadow casts the world: buildings, houses, palm trees and all trees, fences, poles, props.
     const bool worldModel = G.s.shadowCastMore && (G.kind == PS_SKIND_BUILDING || G.kind == PS_SKIND_OBJECT);   // 1.6.24: tagged from CEntity in memory
-    if (pi.env >= 0 && !G.s.shadowCastVehicles && !worldModel) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    // 1.6.32: cars do not cast into the map, but they must be in the camera depth (rain mirror, DoF): without them the mirror
+    //   rays went through the cars, hit the wall behind and copied the car's screen colour onto the ground in the wrong place
+    bool caster = true;
+    if (pi.env >= 0 && !G.s.shadowCastVehicles && !worldModel) { if (!G.depthWanted) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; } caster = false; }
     // 1.6.15: the map casts the world only (buildings, houses, trees, grass, posts, props). Every draw of a vehicle (wheels, windows,
     //   parts without the paint shader) and of a ped (weapons, hats) is skipped: Rockstar's own player / car shadow is the only one,
     //   no doubled shadow under CJ and the cars
-    if (G.kind == PS_SKIND_PED || G.kind == PS_SKIND_VEHICLE)   // 1.6.25: always
-        { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; }
+    if (G.kind == PS_SKIND_PED || G.kind == PS_SKIND_VEHICLE)   // 1.6.25: always (1.6.32: still in the camera depth)
+        { if (!G.depthWanted) { ++G.stats.rejected; ++G.stats.rejNoShaderInfo; return; } caster = false; }
     GLboolean dm = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
     if (!dm) { ++G.stats.rejected; ++G.stats.rejNoDepthWrite; return; }                                               // sky dome etc. do not write depth
     // 1.4.6: alpha test like the game (RQ_Command_rqSetAlphaTest state or a discarding shader). Tree leaves are blended + alpha-tested:
@@ -710,7 +713,16 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     if (!fi) { if (G.fbos.size() >= 8) return; G.fbos.emplace_back(); fi = &G.fbos.back(); fi->id = fb; }
     ++fi->n;
     if (!fi->haveCam && pi.cam >= 0) { glGetUniformfv((GLuint)prog, pi.cam, fi->cam); fi->haveCam = true; }
-    if (!fi->haveVP && pi.cam >= 0 && pi.view >= 0 && pi.proj >= 0) { glGetUniformfv((GLuint)prog, pi.view, fi->view); glGetUniformfv((GLuint)prog, pi.proj, fi->proj); fi->haveVP = true; }
+    if (!fi->haveVP && pi.cam >= 0 && pi.view >= 0 && pi.proj >= 0)
+    {   // 1.6.32: only a view whose eye (-R^T t) is at CameraPosition: a translation-free sky / env view drawn first put the camera
+        //   depth and the mirror in the wrong place (the reflection floated and slid with the camera)
+        float v[16], pr[16], c[3]; glGetUniformfv((GLuint)prog, pi.view, v); glGetUniformfv((GLuint)prog, pi.proj, pr); glGetUniformfv((GLuint)prog, pi.cam, c);
+        float e[3]; for (int i = 0; i < 3; ++i) e[i] = -(v[i * 4 + 0] * v[12] + v[i * 4 + 1] * v[13] + v[i * 4 + 2] * v[14]);
+        const float dx = e[0] - c[0], dy = e[1] - c[1], dz = e[2] - c[2];
+        if (isfinite(dx) && isfinite(dy) && isfinite(dz) && dx * dx + dy * dy + dz * dz < 25.f && fabsf(fabsf(pr[11]) - 1.f) <= 0.01f)
+            { memcpy(fi->view, v, sizeof(v)); memcpy(fi->proj, pr, sizeof(pr)); fi->haveVP = true; }
+        else if (!fi->vpWeak) { memcpy(fi->view, v, sizeof(v)); memcpy(fi->proj, pr, sizeof(pr)); fi->vpWeak = true; }   // fallback only
+    }
     // 1.4.7: the camera only from CameraPosition (1.4.6 derived it from the first view matrix - the sky has one without translation)
 
     Draw d;
@@ -743,7 +755,7 @@ void Shadow_RecordDraw(int mode, int count, uintptr_t off)
     // 1.4.8: buffers the game refills again and again (immediate-mode: clouds, water, effects, game shadow polygons) never cast -
     // replayed later they hold other geometry = big shadows from nothing
     if (BufHot(d.pos.vbo) || BufHot(d.ibo)) { ++G.stats.rejected; ++G.stats.rejStale; return; }
-    d.cacheable = true;
+    d.cacheable = true; d.caster = caster;
     G.draws.push_back(d);
 }
 
@@ -830,7 +842,7 @@ bool Shadow_GetCameraVP(float view[16], float proj[16], float cam[3])
 {
     const FboInfo* main = nullptr;
     for (const FboInfo& f : G.fbos) if (!main || f.n > main->n) main = &f;
-    if (!main || !main->haveVP) return false;
+    if (!main || !(main->haveVP || main->vpWeak)) return false;
     memcpy(view, main->view, 16 * sizeof(float)); memcpy(proj, main->proj, 16 * sizeof(float));
     if (main->haveCam) { cam[0] = main->cam[0]; cam[1] = main->cam[1]; cam[2] = main->cam[2]; }
     else
@@ -847,7 +859,7 @@ GLuint Shadow_RenderCameraDepth(int w, int h)
     if (!G.depthWanted || !G.capturing || G.draws.empty() || w < 16 || h < 16) return 0;
     const FboInfo* main = nullptr;
     for (const FboInfo& f : G.fbos) if (!main || f.n > main->n) main = &f;
-    if (!main || !main->haveVP) return 0;
+    if (!main || !(main->haveVP || main->vpWeak)) return 0;
     const int dw = (w + 1) / 2, dh = (h + 1) / 2;
     if (!EnsureCamDepth(dw, dh)) return 0;
     glBindFramebuffer(GL_FRAMEBUFFER, G.camFbo);

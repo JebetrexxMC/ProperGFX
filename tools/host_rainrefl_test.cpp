@@ -50,7 +50,12 @@ int main()
     const float zn = 0.3f, zf = 800.f, fy = 1.f / tanf(35.f * 3.14159265f / 180.f), asp = (float)W / H;
     float P[16] = { fy / asp, 0, 0, 0,  0, fy, 0, 0,  0, 0, (zf + zn) / (zn - zf), -1,  0, 0, 2 * zf * zn / (zn - zf), 0 };
     psor::Frame f; f.w = W; f.h = H; Mul(P, V, f.vp); Inv(f.vp, f.ivp); f.haveCam = true;
-    memcpy(f.cam, cam, 12); memcpy(f.fwd, fw, 12); f.sun[0] = 0.3f; f.sun[1] = 0.2f; f.sun[2] = -0.4f; f.hours = 22.f; f.dt = 0.25f;
+    memcpy(f.cam, cam, 12);
+    {   // 1.6.32: the forward from the matrices must be the camera's look direction
+        float d[3]; const bool ok = psor::FwdFromIVP(f.ivp, d);
+        const float e = ok ? fabsf(d[0] - fw[0]) + fabsf(d[1] - fw[1]) + fabsf(d[2] - fw[2]) : 9.f;
+        printf("fwd from ivp: %d (%.4f %.4f %.4f) err %.5f\n", (int)ok, d[0], d[1], d[2], e); if (e > 1e-3f) { printf("FAIL fwd\n"); return 1; }
+        memcpy(f.fwd, d, 12); } f.sun[0] = 0.3f; f.sun[1] = 0.2f; f.sun[2] = -0.4f; f.hours = 22.f; f.dt = 0.25f;
 
     // synthetic scene by ray casting on the CPU: colour + hardware-style window depth
     std::vector<unsigned char> col(W * H * 4); std::vector<unsigned> dep(W * H);

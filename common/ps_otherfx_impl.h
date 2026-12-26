@@ -709,6 +709,17 @@ void StormTick(const Frame& f)
 float StormFactor()   { EnsureDefaults(); if (!On(E_STORM)) return 0.f; return fminf(ST.storm * V(28 * 4 + 0), 1.f); }
 float StormSunCut()   { return fminf(StormFactor() * V(28 * 4 + 1), 1.f); }
 float StormBloomCut() { return fminf(StormFactor() * V(29 * 4 + 2), 1.f); }
+bool  FwdFromIVP(const float m[16], float fwd[3])
+{   // 1.6.32: screen centre at the near and the far plane through the inverse view-projection -> the real look direction
+    float a[4], b[4];
+    for (int i = 0; i < 4; ++i) { a[i] = m[8 + i] * -1.f + m[12 + i]; b[i] = m[8 + i] + m[12 + i]; }
+    if (fabsf(a[3]) < 1e-9f || fabsf(b[3]) < 1e-9f) return false;
+    float d[3], l = 0.f;
+    for (int i = 0; i < 3; ++i) { d[i] = b[i] / b[3] - a[i] / a[3]; l += d[i] * d[i]; }
+    l = sqrtf(l); if (!(l > 1e-6f) || !isfinite(l)) return false;
+    for (int i = 0; i < 3; ++i) fwd[i] = d[i] / l;
+    return true;
+}
 bool  MirrorOwnsGround() { EnsureDefaults(); return On(E_RAINREFL) && S.wetFade > 0.01f; }
 
 bool Render(const Frame& f)

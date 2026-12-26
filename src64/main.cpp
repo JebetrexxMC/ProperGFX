@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.31, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.32, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -57,7 +57,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.31, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.32, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -229,6 +229,37 @@ static void PeriodicLog()
 
 // ---------------------------------------------------------------- per-frame work (render thread, before the buffer swap)
 // 1.6.20 Other Render: the 13-effect chain (RainSplash .. Vignette, fixed order) on the scene target, before the Post Process chain
+// 1.6.32: P * V * translate(eye) and its inverse, in double (world coordinates reach 3000 m): (world - eye) <-> clip
+static bool EyeMatrices(const PSFrameCam& c, float ivp[16], float vp[16])
+{
+    double P[16], V[16], A[16], M[16];
+    for (int i = 0; i < 16; ++i) { P[i] = c.proj[i]; V[i] = c.view[i]; }
+    for (int col = 0; col < 4; ++col) for (int r = 0; r < 4; ++r) { double s = 0; for (int k = 0; k < 4; ++k) s += P[k * 4 + r] * V[col * 4 + k]; A[col * 4 + r] = s; }
+    for (int i = 0; i < 12; ++i) M[i] = A[i];
+    for (int r = 0; r < 4; ++r) M[12 + r] = A[r] * c.cam[0] + A[4 + r] * c.cam[1] + A[8 + r] * c.cam[2] + A[12 + r];
+    double inv[16];
+    inv[0] = M[5]*M[10]*M[15]-M[5]*M[11]*M[14]-M[9]*M[6]*M[15]+M[9]*M[7]*M[14]+M[13]*M[6]*M[11]-M[13]*M[7]*M[10];
+    inv[4] = -M[4]*M[10]*M[15]+M[4]*M[11]*M[14]+M[8]*M[6]*M[15]-M[8]*M[7]*M[14]-M[12]*M[6]*M[11]+M[12]*M[7]*M[10];
+    inv[8] = M[4]*M[9]*M[15]-M[4]*M[11]*M[13]-M[8]*M[5]*M[15]+M[8]*M[7]*M[13]+M[12]*M[5]*M[11]-M[12]*M[7]*M[9];
+    inv[12] = -M[4]*M[9]*M[14]+M[4]*M[10]*M[13]+M[8]*M[5]*M[14]-M[8]*M[6]*M[13]-M[12]*M[5]*M[10]+M[12]*M[6]*M[9];
+    inv[1] = -M[1]*M[10]*M[15]+M[1]*M[11]*M[14]+M[9]*M[2]*M[15]-M[9]*M[3]*M[14]-M[13]*M[2]*M[11]+M[13]*M[3]*M[10];
+    inv[5] = M[0]*M[10]*M[15]-M[0]*M[11]*M[14]-M[8]*M[2]*M[15]+M[8]*M[3]*M[14]+M[12]*M[2]*M[11]-M[12]*M[3]*M[10];
+    inv[9] = -M[0]*M[9]*M[15]+M[0]*M[11]*M[13]+M[8]*M[1]*M[15]-M[8]*M[3]*M[13]-M[12]*M[1]*M[11]+M[12]*M[3]*M[9];
+    inv[13] = M[0]*M[9]*M[14]-M[0]*M[10]*M[13]-M[8]*M[1]*M[14]+M[8]*M[2]*M[13]+M[12]*M[1]*M[10]-M[12]*M[2]*M[9];
+    inv[2] = M[1]*M[6]*M[15]-M[1]*M[7]*M[14]-M[5]*M[2]*M[15]+M[5]*M[3]*M[14]+M[13]*M[2]*M[7]-M[13]*M[3]*M[6];
+    inv[6] = -M[0]*M[6]*M[15]+M[0]*M[7]*M[14]+M[4]*M[2]*M[15]-M[4]*M[3]*M[14]-M[12]*M[2]*M[7]+M[12]*M[3]*M[6];
+    inv[10] = M[0]*M[5]*M[15]-M[0]*M[7]*M[13]-M[4]*M[1]*M[15]+M[4]*M[3]*M[13]+M[12]*M[1]*M[7]-M[12]*M[3]*M[5];
+    inv[14] = -M[0]*M[5]*M[14]+M[0]*M[6]*M[13]+M[4]*M[1]*M[14]-M[4]*M[2]*M[13]-M[12]*M[1]*M[6]+M[12]*M[2]*M[5];
+    inv[3] = -M[1]*M[6]*M[11]+M[1]*M[7]*M[10]+M[5]*M[2]*M[11]-M[5]*M[3]*M[10]-M[9]*M[2]*M[7]+M[9]*M[3]*M[6];
+    inv[7] = M[0]*M[6]*M[11]-M[0]*M[7]*M[10]-M[4]*M[2]*M[11]+M[4]*M[3]*M[10]+M[8]*M[2]*M[7]-M[8]*M[3]*M[6];
+    inv[11] = -M[0]*M[5]*M[11]+M[0]*M[7]*M[9]+M[4]*M[1]*M[11]-M[4]*M[3]*M[9]-M[8]*M[1]*M[7]+M[8]*M[3]*M[5];
+    inv[15] = M[0]*M[5]*M[10]-M[0]*M[6]*M[9]-M[4]*M[1]*M[10]+M[4]*M[2]*M[9]+M[8]*M[1]*M[6]-M[8]*M[2]*M[5];
+    double det = M[0] * inv[0] + M[1] * inv[4] + M[2] * inv[8] + M[3] * inv[12];
+    if (!isfinite(det) || fabs(det) < 1e-18) return false;
+    det = 1.0 / det;
+    for (int i = 0; i < 16; ++i) { ivp[i] = (float)(inv[i] * det); vp[i] = (float)M[i]; if (!isfinite(ivp[i])) return false; }
+    return true;
+}
 static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi)
 {
     if (!g_inGame || !g_cfg.enabled || !psor::Active()) return false;
@@ -238,9 +269,20 @@ static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi)
     PSFrameCam fc;
     if (Shadow_GetFrameCamera(fc) && fc.ok)
     {
-        f.haveCam = true; memcpy(f.ivp, fc.ivp, sizeof(f.ivp)); memcpy(f.vp, fc.vp, sizeof(f.vp)); memcpy(f.cam, fc.cam, sizeof(f.cam));
-        float fx = -fc.view[2], fy = -fc.view[6], fz = -fc.view[10], l = sqrtf(fx * fx + fy * fy + fz * fz);
-        if (l > 1e-4f && isfinite(l)) { f.fwd[0] = fx / l; f.fwd[1] = fy / l; f.fwd[2] = fz / l; }
+        // 1.6.32: the screen effects work relative to the EYE of the view matrix (-R^T t), not the CameraPosition uniform. That
+        //   uniform can sit metres away from the real eye (3rd person / aim camera); the view vector p/|p| then was not the eye ray,
+        //   the mirror ray bent the wrong way and the reflection floated beside the objects and slid with the crosshair.
+        PSFrameCam e = fc; for (int i = 0; i < 3; ++i) e.cam[i] = -(fc.view[i * 4 + 0] * fc.view[12] + fc.view[i * 4 + 1] * fc.view[13] + fc.view[i * 4 + 2] * fc.view[14]);
+        if (isfinite(e.cam[0]) && isfinite(e.cam[1]) && isfinite(e.cam[2]) && EyeMatrices(e, f.ivp, f.vp))
+        {
+            f.haveCam = true; memcpy(f.cam, e.cam, sizeof(f.cam));
+            if (!psor::FwdFromIVP(f.ivp, f.fwd)) {
+                float fx = -fc.view[2], fy = -fc.view[6], fz = -fc.view[10], l = sqrtf(fx * fx + fy * fy + fz * fz);
+                if (l > 1e-4f && isfinite(l)) { f.fwd[0] = fx / l; f.fwd[1] = fy / l; f.fwd[2] = fz / l; } }
+            static int tick = 0;
+            if (++tick >= 1800) { tick = 0; const float dx = e.cam[0] - fc.cam[0], dy = e.cam[1] - fc.cam[1], dz = e.cam[2] - fc.cam[2];
+                PS_FileLog("other render camera: eye-uniform gap %.2f m, fwd (%.2f %.2f %.2f)", sqrtf(dx * dx + dy * dy + dz * dz), f.fwd[0], f.fwd[1], f.fwd[2]); }
+        }
     }
     if (g_pVectorToSun && g_pSunIndex) { int idx = *g_pSunIndex; if (idx >= 0 && idx < 16) { const float* p = g_pVectorToSun + idx * 3; if (isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2])) { f.sun[0] = p[0]; f.sun[1] = p[1]; f.sun[2] = p[2]; } } }
     f.sunX = fi.sunX; f.sunY = fi.sunY; f.sunVis = fi.sunVis; f.time = fi.time; f.dt = fi.dt;

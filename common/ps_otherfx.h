@@ -79,6 +79,7 @@ float        RainReflectionFade();            // 1.6.30: 0..1 weather fade of th
 float        StormFactor();
 float        StormSunCut();                   // 0..1: how much of the sun light / sun shadows the storm removes (factor * SunCut)
 float        StormBloomCut();                 // 0..1: how much bloom / sun rays / lens flare the storm removes
+bool         FwdFromIVP(const float ivp[16], float fwd[3]);   // 1.6.32 camera forward from the matrices (no -Z convention)
 bool         MirrorOwnsGround();              // RainReflection is drawing the wet ground (other wet-road reflections stand down)
 // GL-free storm update (call once per frame from the game / render thread, before the shadows and the post chain)
 void         StormTick(const Frame& f);

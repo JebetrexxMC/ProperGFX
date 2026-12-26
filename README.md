@@ -25,6 +25,15 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
 
+## 1.6.32
+
+- Rain mirror anchored on the ground (screenshots `Research/Screenshot_20261226-134035.png` on / `-134103.png` off). The reflection floated beside the objects and slid with the camera / crosshair:
+  - 64-bit: the screen effects used the game's `CameraPosition` uniform as the eye, but the 3rd person / aim camera can put that point metres away from the real eye of the view matrix. The view ray of every pixel was then wrong, so the mirror ray bent the wrong way. The eye now comes from the view matrix itself (-R^T t), and the look direction comes from the matrices (screen centre, near plane to far plane), not from a -Z convention.
+  - 32-bit: the camera matrices are taken only from a world draw whose eye sits at `CameraPosition` (a translation-free sky / environment view drawn first put the scene depth in the wrong place), and the world position used by the ground mask uses the same eye as the depth.
+  - 32-bit: cars (and other draws that never cast a sun shadow) are now drawn into the camera depth. Before, the mirror rays went through the cars, hit the wall behind them and copied the car's screen colour onto the ground in the wrong place. Sun shadows are unchanged (cars still use Rockstar's own shadow). Skinned peds are still not in the 32-bit depth.
+- 64-bit log: about every 30 s `other render camera: eye-uniform gap ... m` shows how far the old camera point was from the real eye.
+- Zonka OOS Shaders V2 was used as a visual reference only. Its licence forbids decompiling or disassembling it, so no code was taken from it.
+
 ## 1.6.31
 
 - Rain mirror fixes, from the 1.6.30 screenshot (`Screenshot_20261226-131800.png`):
