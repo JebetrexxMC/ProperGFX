@@ -1,4 +1,4 @@
-# TyFMCGFX 1.6.30 (AML mod for GTA San Andreas Android)
+# TyFMCGFX 1.6.31 (AML mod for GTA San Andreas Android)
 
 | Build | Game | ABI | File | Source tree | Shaders |
 |---|---|---|---|---|---|
@@ -24,6 +24,24 @@ Formerly *Proper GFX Mobile* (`libProperGFX32/64.so`, 1.4-1.5) and *Proper Shade
 3. Start the game. Everything lives in `files/TyFMCGFX/`; settings are `files/TyFMCGFX/TyFMCGFX.ini`, the log is `files/TyFMCGFX/tyfmcgfx_log.txt` (send it when something does not work - it says which step failed).
 
 Upgrading: `files/ProperGFX/` (1.4-1.5) and `files/ProperShader/` (1.3) are moved to `files/TyFMCGFX/`, and `TYFMC.ProperGFX.ini` / `settings.ini` are renamed to `TyFMCGFX.ini` on the first launch (your settings are kept; nothing that already exists in the new folder is overwritten).
+
+## 1.6.31
+
+- Rain mirror fixes, from the 1.6.30 screenshot (`Screenshot_20261226-131800.png`):
+  - The dotted "static" on the sidewalk and the far reflection breaking into small points / triangles: the rays used a random start per pixel, so neighbouring pixels found different things. The rays are now the same for every pixel, and the hit test accepts the full step length, so long steps far away no longer jump over walls, cars and palms.
+  - The milky reflection on only half of the road (64-bit): the old WorldRain puddles and SSR of the deferred renderer were still drawing under the new mirror. While RainReflection is active they now stand down (no puddle fields, mud blobs or second reflection on wet ground). They come back when the mirror has faded out after the rain.
+- New StormLight (on by default, Lighting / Water & Rain, ini `[StormLight]` in `otherrender.ini`), based on the stormy reference image (`1002532735.jpg`). In rain, storms, clouds and fog the sun no longer lights the world:
+  - Sun shadows fade out (`SunCut`, 0.85) on both builds. 64-bit also loses the deferred sun light and contact shadows, and the sky light turns grey.
+  - Buildings, houses, trees, grass and objects are prelit by the game, so they kept their sunny colours. Their sun-lit highlights are now pulled down (`Highlights`), the world gets darker (`Darken`), greyer (`Desaturate`) and slightly cool (`CoolTint`), and the sky turns grey (`SkyGrey`). The rain mirror reflects the same dark storm picture.
+  - Bloom, sun rays and lens flare drop in storms (`BloomCut`, 0.75), both in the mod's own bloom and in BloomDOF.
+  - Lightning (CWeather::LightningFlash) lights everything for a moment (`Lightning`). On 64-bit with Weather > Lightning on, that one is used instead, so it is not doubled.
+  - Wind blows harder in storms (`WindBoost`), and the wind strength now changes smoothly instead of snapping when the weather changes.
+  - Where it comes from: the game's weather (CWeather Old/NewWeatherType + InterpolationValue). Rainy SF / countryside are full storms, cloudy weathers use `Cloudy` (0.45), fog and sandstorm use `Foggy` (0.6). Falling rain (CWeather::Rain x `RainGain`) always counts, so storms from weather mods work too.
+  - Smooth: everything fades over `FadeTime` (25 s) of real time, not game minutes. It works the same with the game's 8-slot time cycle and with 24-hour time cycle mods, at any clock speed and at any hour.
+- WaterFX was removed from the menus (it was listed with the lighting / rain effects) and is switched off, even if an old ini says `Enabled = 1`. The game's water and the deferred renderer's water are unchanged.
+- Status page: `Storm light: ..% (sun light / shadows -..%, bloom -..%)`. Log, about every 30 s: `storm light: storm=.. sunCut=.. bloomCut=.. weather a->b (t) rain=..`.
+- Host test `tools/host_rainrefl_test.cpp`: clear weather leaves the picture untouched; a rain storm fades in over time, makes a sun-lit wall darker and greyer, and fades back out; WaterFX draws nothing; all effects build together.
+- Not tested on a device.
 
 ## 1.6.30
 

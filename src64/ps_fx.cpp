@@ -1,3 +1,4 @@
+#include "../common/ps_otherfx.h"   // 1.6.31 StormLight
 #include "ps_fx.h"
 const float* PS_ColorcycleRows();   // 1.6.25 main.cpp: 12 floats (3 rows r,g,b,add) or nullptr = off
 #include "ps_glsl.h"
@@ -548,7 +549,8 @@ bool FX_Render(const PSSettings& in, const PSFrameInfo& fi)
     Set4(P, "uA", fi.time, s.exposure.v, k, 0.f);
     Set4(P, "uB", conEff, satEff, s.vibrance, s.gamma);
     Set4(P, "uC", s.temperature, s.tint, s.lift, s.gain);
-    Set4(P, "uD", wantBloomFx ? s.bloomIntensity.v : 0.f, wantRays ? s.sunRaysIntensity : 0.f, wantFlare ? s.lensFlareIntensity * fi.sunVis : 0.f, (G.bwLevels > 0) ? kWideBloomGain : 1.6f);
+    const float stormKeep = 1.f - psor::StormBloomCut();   // 1.6.31 StormLight: no bright sun glow / rays / flare under storm clouds
+    Set4(P, "uD", wantBloomFx ? s.bloomIntensity.v * stormKeep : 0.f, wantRays ? s.sunRaysIntensity * stormKeep : 0.f, wantFlare ? s.lensFlareIntensity * fi.sunVis * stormKeep : 0.f, (G.bwLevels > 0) ? kWideBloomGain : 1.6f);
     Set4(P, "uE", s.vignetteStrength.v, s.vignetteSize, s.grainStrength, s.chromaticStrength);
     Set4(P, "uF", s.casStrength, wantDof ? s.tiltStrength : 0.f, wantUnder ? fi.underwater * s.underwaterStrength : 0.f, s.lutAmount);
     Set4(P, "uG", s.celAmount, s.celLevels, s.outlineStrength, s.outlineThreshold);

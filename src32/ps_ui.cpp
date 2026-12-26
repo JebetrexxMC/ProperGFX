@@ -401,7 +401,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
         FeatureEnd();
     }
     // 1.6.22: the fixed-order effects that belong to lighting / weather
-    DrawORGroup("RAIN & WATER", { psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_WATER, psor::E_VLIGHTS });
+    DrawORGroup("STORM LIGHT & RAIN", { psor::E_STORM, psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_VLIGHTS });   // 1.6.31: WaterFX removed, StormLight added
     DrawORGroup("AMBIENT OCCLUSION & BOUNCE LIGHT", { psor::E_MXAO, psor::E_SSGI });
 
     // ---------------------------------------------------------------- image

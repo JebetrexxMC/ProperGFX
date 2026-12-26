@@ -1,4 +1,4 @@
-// TyFMCGFX (v1.6.30, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
+// TyFMCGFX (v1.6.31, 32-bit source tree: C++/H only, AML + SAUtils) - AML mod for GTA San Andreas Android (2.00 armeabi-v7a / 2.10 arm64-v8a)
 // Everything is hooked by exported symbol name, so one source tree serves both builds.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -54,12 +54,13 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.30, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.31, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
 static float* g_pWetRoads = nullptr;
 static float* g_pRain = nullptr;             // 1.6.20 CWeather::Rain
+static unsigned char* g_pLightning = nullptr;   // 1.6.31 CWeather::LightningFlash (StormLight)
 static float* g_pUnderWater = nullptr;
 static float* g_pVectorToSun = nullptr;    // CVector[16]
 static int*   g_pSunIndex = nullptr;       // CTimeCycle::m_CurrentStoredValue
@@ -244,6 +245,26 @@ static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi, GLuint ca
     return ok;
 }
 
+// 1.6.31 StormLight: one smoothed "how stormy" value per frame from the game's weather (CWeather Old/NewWeatherType +
+// InterpolationValue, CWeather::Rain, LightningFlash). Real seconds (dt), so it works with any clock speed / 24h timecyc.
+static void StormUpdate(float dt, bool lightningElsewhere)
+{
+    psor::Frame sf; sf.dt = dt;
+    sf.rain = g_pRain ? *g_pRain : 0.f; if (!isfinite(sf.rain)) sf.rain = 0.f;
+    float uw = g_pUnderWater ? *g_pUnderWater : 0.f; sf.underwater = (isfinite(uw) && uw > 0.5f) ? 1.f : 0.f;
+    if (g_pWeatherOld && g_pWeatherNew && g_pWeatherInterp)
+    {
+        const int a = *g_pWeatherOld, b = *g_pWeatherNew; const float t = *g_pWeatherInterp;
+        if (a >= 0 && a < 64 && b >= 0 && b < 64 && isfinite(t)) { sf.weatherOld = a; sf.weatherNew = b; sf.weatherInterp = t; }
+    }
+    sf.lightning = (!lightningElsewhere && g_pLightning && *g_pLightning) ? 1.f : 0.f;
+    if (g_pVectorToSun && g_pSunIndex) { int idx = *g_pSunIndex; if (idx >= 0 && idx < 16) { const float* p = g_pVectorToSun + idx * 3; if (isfinite(p[2])) { sf.sun[0] = p[0]; sf.sun[1] = p[1]; sf.sun[2] = p[2]; } } }
+    psor::StormTick(sf);
+    pswind::SetStorm(psor::StormFactor(), psor::Cfg().v[31 * 4 + 1]);
+    static int tick = 0;
+    if (++tick >= 1800) { tick = 0; PS_FileLog("storm light: storm=%.2f sunCut=%.2f bloomCut=%.2f weather %d->%d (%.2f) rain=%.2f", psor::StormFactor(), psor::StormSunCut(), psor::StormBloomCut(), sf.weatherOld, sf.weatherNew, sf.weatherInterp, sf.rain); }
+}
+
 static void OnFrame()
 {
     EGLContext ctx = eglGetCurrentContext();
@@ -291,6 +312,7 @@ static void OnFrame()
         wc.trees = g_cfg.windTrees; wc.plants = g_cfg.windPlants; wc.flex = g_cfg.windFlex; wc.debug = g_cfg.windDebug || g_cfg.logVerbose;
         pswind::SetCfg(wc);
         const bool paused = (g_pUserPause && *g_pUserPause) || (g_pCodePause && *g_pCodePause);
+        StormUpdate(dt, false);   // 1.6.31 before the wind / shadows / post chain
         pswind::Update(dt, paused || !g_inGame);
     }
     // time of day -> live Day/Night values
@@ -960,6 +982,7 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
 
     SET_TO(g_pWetRoads,    aml->GetSym(hGame, "_ZN8CWeather8WetRoadsE"));
     SET_TO(g_pRain,        aml->GetSym(hGame, "_ZN8CWeather4RainE"));
+    SET_TO(g_pLightning,   aml->GetSym(hGame, "_ZN8CWeather14LightningFlashE"));   // 1.6.31
     {   // 1.6.30 running next to JPatch: read (never write) its ini and log the options that touch the same things
         pscompat::JP().present = aml->HasMod("net.rusjj.jpatch");
         if (pscompat::JP().present) pscompat::ReadJPatchIni(aml->GetConfigPath());

@@ -3,6 +3,7 @@
 #include "ps_shadow.h"
 #include "ps_glsl.h"
 #include "ps_log.h"
+#include "../common/ps_otherfx.h"   // 1.6.31: StormLight factor + RainReflection owns the wet ground
 #include <GLES3/gl3.h>
 #include "ps_gl3dyn.h"
 #include <math.h>
@@ -202,10 +203,20 @@ void Deferred_AfterScene(const PSSettings& s, int level)
     const int w = c.w, h = c.h;
     D.frameNo = fmodf(D.frameNo + 1.f, 64.f);
     ++D.st.frames;
-    const Env e = MakeEnv(D.f.sun, D.f.night);
+    Env e = MakeEnv(D.f.sun, D.f.night);
+    {   // 1.6.31 StormLight: the sun is behind the storm clouds - no sun light / contact shadows, grey overcast sky light
+        const float cut = psor::StormSunCut(), k = psor::StormFactor();
+        e.sunH *= 1.f - cut;
+        for (int i = 0; i < 3; ++i) e.sun[i] *= 1.f - cut * 0.8f;
+        const float ls = e.sky[0] * 0.3f + e.sky[1] * 0.59f + e.sky[2] * 0.11f, lh = e.hor[0] * 0.3f + e.hor[1] * 0.59f + e.hor[2] * 0.11f;
+        for (int i = 0; i < 3; ++i) { e.sky[i] += (ls * 0.85f - e.sky[i]) * k * 0.7f; e.hor[i] += (lh * 0.85f - e.hor[i]) * k * 0.7f; }
+    }
     GLDefaults();
 
-    const float wet = s.rainSurfOn ? fminf(fmaxf(D.f.wet, 0.f), 1.f) : 0.f;
+    // 1.6.31: while RainReflection draws the ground mirror, the old WorldRain puddles / SSR on wet ground stand down
+    // (both together gave the milky half-road, mud blobs and the dotted reflections)
+    const bool mirror = psor::MirrorOwnsGround();
+    const float wet = (s.rainSurfOn && !mirror) ? fminf(fmaxf(D.f.wet, 0.f), 1.f) : 0.f;
     const float night = fminf(fmaxf(D.f.night, 0.f), 1.f);
     const float moonUp = night > 0.05f && D.f.moon[2] > 0.02f ? night : 0.f;
     const int   nL = (s.deferredOn && s.dynLightsOn && level < 3) ? (level >= 2 ? (D.f.nLights < 12 ? D.f.nLights : 12) : D.f.nLights) : 0;
@@ -298,7 +309,7 @@ void Deferred_AfterScene(const PSSettings& s, int level)
             S4(p, "uSunC", e.sun[0], e.sun[1], e.sun[2], (s.contactOn && level < 2) ? s.contactStrength * (c.mapOk ? 1.f : 0.6f) : 0.f);
             S4(p, "uA", (aoOk && s.aoMode == AO_SSGI) ? s.giStrength : 0.f, s.contactLength, s.ssrOn && level < 2 ? s.ssrStrength : 0.f, s.ssrDry);
             S4(p, "uW", wet, s.puddles, s.ripples, s.causticsOn ? s.causticsStrength : 0.f);
-            {   const bool m = s.mudOn && s.rainSurfOn;
+            {   const bool m = s.mudOn && s.rainSurfOn && !mirror;
                 S4(p, "uMud", m ? s.mudAmount : 0.f, m ? s.puddleVariety : 0.f, m ? s.splashes : 0.f, m ? s.drips : 0.f); }
             S4(p, "uS", s.pbrSkyOn ? s.pbrSkyBlend : 0.f, 0.f, 0.f, s.auroraOn ? s.auroraStrength : 0.f);
             S4(p, "uS2", 0.f, D.f.night, s.rainFallOn ? s.rainFall : 0.f, D.f.underwater);

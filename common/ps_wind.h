@@ -52,6 +52,8 @@ struct State
     Stats st;
     unsigned* flags = nullptr;            // curShaderStateFlags
     float* wind = nullptr; float* windDir = nullptr; float* rain = nullptr;   // CWeather::Wind, ::WindDir (CVector), ::Rain
+    float storm = 0.f, stormBoost = 0.f;  // 1.6.31 StormLight factor (smoothed) and [StormLight] WindBoost
+    float ampS = -1.f;                    // 1.6.31 smoothed amplitude (no snap when the weather changes)
     int (*getModelIndex)(void*) = nullptr; // CVisibilityPlugins::GetModelInfoIndex(RpAtomic*)
     void** modelInfo = nullptr;           // CModelInfo::ms_modelInfoPtrs[20000]
     int8_t kind[20000];
@@ -617,6 +619,7 @@ inline bool CheckBuild(const char* pxl, const char* vtx, std::string& outV)
 }
 
 // ---------------------------------------------------------------- per frame (any thread) + uniforms (render thread)
+inline void SetStorm(float k, float boost) { State& g = G(); g.storm = k; g.stormBoost = boost; }
 inline void Update(float dt, bool paused)
 {
     State& g = G();
@@ -633,7 +636,10 @@ inline void Update(float dt, bool paused)
         if (g.gustTimer <= 0.f) { g.rng = g.rng * 1664525u + 1013904223u; g.gustTarget = (float)((g.rng >> 8) & 0xffff) / 65535.f; g.gustTimer = 1.5f + g.gustTarget * 3.f; }
         g.gust += (g.gustTarget - g.gust) * fminf(dt * 0.8f, 1.f);
     }
-    const float amp = g.cfg.on ? g.cfg.intensity * (0.05f + 0.30f * w) * (1.f + g.cfg.rainBoost * r) : 0.f;
+    if (g.storm > 0.f) w = fmaxf(w, fminf(g.storm * g.stormBoost * 1.2f, 1.5f));   // 1.6.31: storms blow, even if CWeather::Wind lags
+    const float ampT = g.cfg.on ? g.cfg.intensity * (0.05f + 0.30f * w) * (1.f + g.cfg.rainBoost * r) : 0.f;
+    if (g.ampS < 0.f || !g.cfg.on) g.ampS = ampT; else g.ampS += (ampT - g.ampS) * fminf(dt * 0.6f, 1.f);
+    const float amp = g.ampS;
     g.uA[0] = (float)g.t; g.uA[1] = amp; g.uA[2] = 0.5f + 0.5f * w; g.uA[3] = g.gust;
     g.uB[0] = dx; g.uB[1] = dy; g.uB[2] = r; g.uB[3] = 0.f;
     g.st.wind = w; g.st.rain = r; g.st.amp = amp; g.st.dirX = dx; g.st.dirY = dy;

@@ -142,3 +142,25 @@ The shadow section is now `[DynamicShadow]`. An existing `[Shadow]` or `[Dynamic
 | GroundMask | 1 | Only on the game's ground (from `CWorld::FindGroundZFor3DCoord`). |
 | GroundTol | 0.35 | Ground height tolerance (m). |
 | ShowMask | 0 | Debug: paint the ground mask red. |
+
+## Changed in 1.6.31 (`files/TyFMCGFX/otherrender.ini`)
+
+`[WaterFX]` is removed (ignored, always off). New `[StormLight]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| Enabled | 1 | Storm light on / off. |
+| Strength | 1 | Overall strength (0-1.5). |
+| SunCut | 0.85 | How much of the sun light and the sun shadows a full storm removes. |
+| Darken | 0.28 | Darker world in a storm. |
+| Desaturate | 0.4 | Less colour. |
+| CoolTint | 0.5 | Cool grey-blue tint. |
+| Highlights | 0.65 | Pull the sun-lit highlights of the prelit buildings / trees / grass down. |
+| BloomCut | 0.75 | Bloom, sun rays and lens flare removed in a storm. |
+| FadeTime | 25 | Seconds (real time) to fade in / out. |
+| Cloudy | 0.45 | Storm amount in the cloudy weathers. |
+| Foggy | 0.6 | Storm amount in fog and sandstorm. |
+| RainGain | 2.5 | Falling rain x this = storm amount (weather mods). |
+| Lightning | 1 | Lightning flash light. |
+| SkyGrey | 0.5 | Grey sky in a storm. |
+| WindBoost | 0.6 | Stronger wind in storms. |

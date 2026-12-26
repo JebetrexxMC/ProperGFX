@@ -62,5 +62,6 @@ void DrawORStatus()
     const psor::Stats& st = psor::GetStats();
     ImGui::TextDisabled("Rain / fog / AO / post chain: %s", st.status[0] ? st.status : "waiting for gameplay");
     if (st.ok) ImGui::TextDisabled("  %.2f ms CPU side, %d passes, %d shader variants", st.ms, st.passes, st.variants);
+    if (psor::Cfg().on[psor::E_STORM]) ImGui::TextDisabled("  Storm light: %.0f%% (sun light / shadows -%.0f%%, bloom -%.0f%%)", psor::StormFactor() * 100.f, psor::StormSunCut() * 100.f, psor::StormBloomCut() * 100.f);
     if (psor::GpuTier() >= 0) ImGui::TextDisabled("  GPU class: %s%s", psor::GpuTier() == 0 ? "low" : (psor::GpuTier() == 2 ? "high" : "mid"), psor::JPatchLoaded() ? ", JPatch loaded" : "");
 }

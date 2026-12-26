@@ -17,13 +17,13 @@
 namespace psor {
 
 enum Effect { E_RAINSPLASH, E_RAINREFL, E_WATER, E_VLIGHTS,
-              E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_FINISH, E_VIGNETTE, E_COUNT };
+              E_MXAO, E_SSGI, E_BLOOMDOF, E_MOTION, E_FINISH, E_VIGNETTE, E_STORM, E_COUNT };   // 1.6.31 E_STORM: storm light (runs first, in the world pass)
 
 enum ParamType { PT_FLOAT, PT_INT, PT_BOOL };
 struct Param  { const char* key; const char* label; float mn, mx, def; int slot; int type; };
 struct EffectInfo { const char* key; const char* title; const char* note; bool defOn; int first, count; };
 
-enum { kSlots = 28 * 4 };
+enum { kSlots = 32 * 4 };   // 1.6.31: P28..P31 StormLight
 
 struct Settings
 {
@@ -49,6 +49,9 @@ struct Frame
     float    sunX = 0.5f, sunY = 0.5f, sunVis = 0.f;
     float    time = 0.f, dt = 0.016f, hours = 12.f;
     float    rain = 0.f, wet = 0.f, underwater = 0.f;
+    int      weatherOld = -1, weatherNew = -1;   // 1.6.31 CWeather::OldWeatherType / NewWeatherType (-1 = not known)
+    float    weatherInterp = 0.f;               // CWeather::InterpolationValue
+    float    lightning = 0.f;                   // CWeather::LightningFlash (0 / 1)
 };
 
 struct Stats { int passes = 0; bool ok = false; int variants = 0; char status[192] = ""; float ms = 0.f; };
@@ -71,5 +74,13 @@ int          GpuTier();                        // 1.6.30: -1 not known yet, 0 lo
 bool         JPatchLoaded();                   // 1.6.30 (set by main.cpp from AML)
 bool         JPatchWetRoads();                 // JPatch Re3_WetRoadsReflections=1
 float        RainReflectionFade();            // 1.6.30: 0..1 weather fade of the ground mirror
+// 1.6.31 StormLight: how stormy it is right now (0 clear .. 1 storm), already smoothed over FadeTime seconds of real time
+// (not game minutes: the 8-slot timecyc and 24-hour timecyc mods run the clock at different speeds). 0 when StormLight is off.
+float        StormFactor();
+float        StormSunCut();                   // 0..1: how much of the sun light / sun shadows the storm removes (factor * SunCut)
+float        StormBloomCut();                 // 0..1: how much bloom / sun rays / lens flare the storm removes
+bool         MirrorOwnsGround();              // RainReflection is drawing the wet ground (other wet-road reflections stand down)
+// GL-free storm update (call once per frame from the game / render thread, before the shadows and the post chain)
+void         StormTick(const Frame& f);
 
 } // namespace psor

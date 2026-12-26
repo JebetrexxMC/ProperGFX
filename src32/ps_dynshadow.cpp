@@ -1,3 +1,4 @@
+#include "../common/ps_otherfx.h"   // 1.6.31 StormLight
 #include <cmath>
 #include "ps_dynshadow.h"
 #include "ps_lightdir.h"
@@ -931,7 +932,8 @@ void Shadow_Uniforms(float lightVP[16], float params[4])
 {
     if (!G.ready || !G.enabled) { memset(lightVP, 0, 16 * sizeof(float)); memset(params, 0, 4 * sizeof(float)); return; }
     memcpy(lightVP, G.lvp, 16 * sizeof(float));
-    params[0] = G.s.shadowStrength * G.fade * ((G.s.shadowTimecyc && G.tcValid) ? G.tcMul : 1.f);
+    params[0] = G.s.shadowStrength * G.fade * ((G.s.shadowTimecyc && G.tcValid) ? G.tcMul : 1.f)
+              * (1.f - psor::StormSunCut());   // 1.6.31 StormLight: the sun shadows fade out under storm clouds (smooth, real time)
     params[1] = G.biasNorm; params[2] = G.texel; params[3] = G.texel > 0.f ? 1.f / G.texel : 0.f;   // 1.6.13: .w = grid size for the smooth (bilinear) PCF
 }
 

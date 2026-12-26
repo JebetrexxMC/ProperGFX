@@ -670,7 +670,7 @@ void DrawFeatures(int page, PSSettings& s, const PSUIStatus& st)
     Sep("WEATHER");
     if (FeatureBegin("Lightning - flashes light the world", &s.lightningOn)) { SliderF("Strength", &s.lightning, 0.f, 2.f); FeatureEnd(); }
     if (FeatureBegin("Drying - roads dry slowly after the rain", &s.dryingOn)) { SliderF("Drying time", &s.dryingTime, 5.f, 600.f, "%.0f s"); FeatureEnd(); }
-    DrawORGroup("RAIN SPLASH, RAIN REFLECTION & WATER", { psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_WATER, psor::E_VLIGHTS });   // 1.6.22
+    DrawORGroup("STORM LIGHT, RAIN SPLASH & RAIN REFLECTION", { psor::E_STORM, psor::E_RAINSPLASH, psor::E_RAINREFL, psor::E_VLIGHTS });   // 1.6.31: WaterFX removed, StormLight added
     }
     if (page == P_IMAGE) {
     // ---------------------------------------------------------------- image

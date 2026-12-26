@@ -125,6 +125,34 @@ int main()
     // blur / cheap preset compiles and runs
     S.v[10 * 4 + 2] = 12; S.v[11 * 4 + 3] = 2; S.v[11 * 4 + 2] = 0.6f; ++S.gen; frame(1.f, 200); read(im); save("/tmp/rr_soft.ppm", im);
     CHECK(redBelow(im) > 15.f, "soft & cheap preset still reflects");
+    // 1.6.31 StormLight: daytime, bright sun-lit box. Clear weather = untouched; a rain storm fades the sun look out smoothly
+    S.v[10 * 4 + 2] = 40; S.v[11 * 4 + 3] = 5; S.v[11 * 4 + 2] = 0.f; S.on[psor::E_RAINREFL] = false; S.on[psor::E_STORM] = true; ++S.gen;
+    f.sun[0] = 0.3f; f.sun[1] = 0.3f; f.sun[2] = 0.9f; f.hours = 13.f;
+    for (int i = 0; i < W * H; ++i) if (col[i * 4] == 230) { col[i * 4] = 250; col[i * 4 + 1] = 200; col[i * 4 + 2] = 120; }   // sun-lit wall
+    const int bi = ((boxBottom + 10) * W + boxX) * 4;
+    auto stormFrames = [&](int wOld, int wNew, float rain, int n) { f.weatherOld = wOld; f.weatherNew = wNew; f.weatherInterp = 1.f; f.rain = rain;
+        for (int i = 0; i < n; ++i) { psor::StormTick(f); glBindTexture(GL_TEXTURE_2D, ct); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, col.data()); psor::Render(f); } };
+    stormFrames(1, 1, 0.f, 4); read(im); save("/tmp/rr_clear.ppm", im);
+    const unsigned char* cp = &im[bi];
+    printf("clear: storm %.2f wall %d,%d,%d (scene %d,%d,%d)\n", psor::StormFactor(), cp[0], cp[1], cp[2], col[bi], col[bi + 1], col[bi + 2]);
+    CHECK(psor::StormFactor() < 0.01f && abs(cp[0] - 250) <= 1 && abs(cp[1] - 200) <= 1, "clear weather: picture untouched");
+    stormFrames(1, 8, 1.f, 4); const float early = psor::StormFactor();
+    stormFrames(1, 8, 1.f, 400); read(im); save("/tmp/rr_storm.ppm", im);
+    const unsigned char* sp2 = &im[bi]; const unsigned char* sky = &im[((H - 5) * W + 10) * 4];
+    printf("storm: after 1 s %.2f, after 100 s %.2f sunCut %.2f bloomCut %.2f, wall %d,%d,%d sky %d,%d,%d\n", early, psor::StormFactor(), psor::StormSunCut(), psor::StormBloomCut(), sp2[0], sp2[1], sp2[2], sky[0], sky[1], sky[2]);
+    CHECK(early > 0.f && early < 0.2f, "storm fades in smoothly (not instant)");
+    CHECK(psor::StormFactor() > 0.95f, "rain storm reaches full storm light");
+    CHECK(sp2[0] < 200 && (sp2[0] - sp2[2]) < (250 - 120) * 0.6f, "storm: sun-lit wall darker and greyer");
+    stormFrames(8, 1, 0.f, 400); printf("storm over: %.2f\n", psor::StormFactor());
+    CHECK(psor::StormFactor() < 0.05f, "storm over: sun look comes back");
+    // WaterFX is gone: even switched on it draws nothing
+    S.on[psor::E_WATER] = true; S.on[psor::E_STORM] = false; ++S.gen; stormFrames(1, 1, 0.f, 2); read(im);
+    CHECK(im[bi] == col[bi] && im[bi + 1] == col[bi + 1], "WaterFX removed (no effect)");
+    // every effect at once (rain + storm + lightning): all shader variants must build
+    for (int e = 0; e < psor::E_COUNT; ++e) S.on[e] = true; S.v[19 * 4] = 1.f; S.v[20 * 4 + 2] = 1.f; ++S.gen;
+    f.lightning = 1.f; stormFrames(8, 8, 1.f, 3); f.lightning = 0.f; stormFrames(8, 8, 1.f, 3);
+    printf("all effects: %s\n", psor::GetStats().status);
+    CHECK(psor::GetStats().ok, "all effects together: shaders build and run");
     CHECK(glGetError() == GL_NO_ERROR, "no GL error");
     printf("variants %d, %s\n", psor::GetStats().variants, fails ? "FAILED" : "ALL PASS");
     return fails ? 1 : 0;

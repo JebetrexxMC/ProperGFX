@@ -101,6 +101,21 @@ const Param kParams[] = {
     { "Radius",       "Radius",                          0.f,   2.f,   1.0f,  S(27,1), PT_FLOAT },
     { "Softness",     "Softness",                        0.01f, 2.f,   0.5f,  S(27,2), PT_FLOAT },
     { "Roundness",    "Roundness",                       0.f,   1.f,   0.1f,  S(27,3), PT_FLOAT },
+    // 12 StormLight (P28..P31) - 1.6.31: rainy / stormy weather takes the sun away (light, shadows, bloom), cool grey look
+    { "Strength",     "Storm look strength",             0.f,   1.5f,  1.0f,  S(28,0), PT_FLOAT },
+    { "SunCut",       "Sun light & shadows removed",     0.f,   1.f,   0.85f, S(28,1), PT_FLOAT },
+    { "Darken",       "Darker world",                    0.f,   0.7f,  0.28f, S(28,2), PT_FLOAT },
+    { "Desaturate",   "Less colour",                     0.f,   1.f,   0.4f,  S(28,3), PT_FLOAT },
+    { "CoolTint",     "Cool grey-blue tint",             0.f,   1.f,   0.5f,  S(29,0), PT_FLOAT },
+    { "Highlights",   "Tame sun-lit highlights",         0.f,   1.f,   0.65f, S(29,1), PT_FLOAT },
+    { "BloomCut",     "Bloom / sun rays / flare removed", 0.f,  1.f,   0.75f, S(29,2), PT_FLOAT },
+    { "FadeTime",     "Fade time (s, real time)",        1.f,   120.f, 25.f,  S(29,3), PT_FLOAT },
+    { "Cloudy",       "Amount in cloudy weather",        0.f,   1.f,   0.45f, S(30,0), PT_FLOAT },
+    { "Foggy",        "Amount in fog / sandstorm",       0.f,   1.f,   0.6f,  S(30,1), PT_FLOAT },
+    { "RainGain",     "Falling rain -> storm",           0.f,   6.f,   2.5f,  S(30,2), PT_FLOAT },
+    { "Lightning",    "Lightning flash light",           0.f,   2.f,   1.0f,  S(30,3), PT_FLOAT },
+    { "SkyGrey",      "Grey sky",                        0.f,   1.f,   0.5f,  S(31,0), PT_FLOAT },
+    { "WindBoost",    "Stronger wind in storms",         0.f,   1.5f,  0.6f,  S(31,1), PT_FLOAT },
 };
 #undef S
 const int kParamCount = (int)(sizeof(kParams) / sizeof(kParams[0]));
@@ -116,6 +131,7 @@ const EffectInfo kEffects[E_COUNT] = {
     { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 58, 4 },
     { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 62, 8 },
     { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 70, 4 },
+    { "StormLight",     "StormLight - dark rainy / stormy light (automatic)", "Automatic with the weather: in rain, storms, clouds and fog the sun no longer lights the world. Sun shadows fade out, buildings, houses, trees, grass and objects lose the sun-lit look, colours go grey-blue, bloom / sun rays / lens flare drop, and lightning lights everything for a moment. Fades in and out smoothly in real time, at any clock speed (8-slot or 24-hour time cycle).", true, 74, 14 },
 };
 
 namespace {
@@ -161,6 +177,7 @@ void Load(const char* path)
         }
     }
     fclose(f);
+    g_s.on[E_WATER] = false;   // 1.6.31: WaterFX removed (an old ini with Enabled = 1 does not bring it back)
     ++g_s.gen; g_savedGen = g_s.gen;
 }
 
@@ -232,7 +249,9 @@ const char* kHead =
 "uniform vec4 uSkyH; uniform vec4 uSkyZ;\n"   // horizon / zenith sky colour (CPU estimate), w = fog colour mix
 "uniform vec4 uDC;\n"             // camera moved since last frame (xyz), w motion valid
 "uniform vec4 uDir;\n"            // blur direction / misc per pass
-"uniform vec4 uP[28];\n"
+"uniform vec4 uP[32];\n"
+"uniform vec4 uStorm;\n"   // 1.6.31 x storm 0..1 (strength applied), y lightning flash, z day 0..1, w 1 = StormLight on
+
 "uniform sampler2D uGround;\n"   // unit 4: 1.6.30 ground height grid from the game (RG height, B valid)
 "uniform vec4 uGrid;\n"          // centre cell x, y (mod cells), height base - camera z, 1 = grid usable
 "uniform vec4 uGrid2;\n"         // camera xy - centre cell origin (m): everything camera relative = safe on mediump GPUs
@@ -243,6 +262,22 @@ const char* kHead =
 "  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y); }\n"
 "float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; ++i) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; } return s; }\n"
 "float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }\n"
+// 1.6.31 StormLight: in rain / storms the sun is behind the clouds. The game's prelit buildings, trees and grass keep their
+// sunny daytime colours, so the sun-lit highlights are pulled down toward an overcast level, the world gets darker, greyer
+// and a little cool, and the sky turns grey. Lightning (CWeather::LightningFlash) lights everything for a moment.
+"#ifdef F_STORM\n"
+"vec3 stormGrade(vec3 c, bool world){\n"
+"  float k = clamp(uStorm.x, 0.0, 1.5); float fl = uStorm.y * uP[30].w;\n"
+"  if (k > 0.001) { float l = luma(c);\n"
+"    if (world) { float knee = mix(0.55, 0.30, uStorm.z); float hl = clamp(uP[29].y * k, 0.0, 1.0);\n"
+"      float lc = l > knee ? knee + (l - knee) * (1.0 - 0.75 * hl) : l; c *= lc / max(l, 1e-4);\n"
+"      c *= 1.0 - clamp(uP[28].z * k, 0.0, 0.9) * (0.45 + 0.55 * uStorm.z); }\n"
+"    else c = mix(c, vec3(l) * vec3(0.92, 0.96, 1.02) * (1.0 - 0.15 * k), clamp(uP[31].x * k, 0.0, 1.0));\n"
+"    c = mix(c, vec3(luma(c)), clamp(uP[28].w * k, 0.0, 1.0));\n"
+"    c *= mix(vec3(1.0), vec3(0.90, 0.97, 1.08), clamp(uP[29].x * k, 0.0, 1.0)); }\n"
+"  if (fl > 0.001) c += (c * 0.9 + vec3(0.04)) * vec3(0.82, 0.88, 1.0) * fl * 0.6;\n"
+"  return c; }\n"
+"#endif\n"
 "vec3 viewDir(vec2 uv){\n"
 "  if (uFwd.w < 0.5) { float y = (uv.y - 0.45) * 1.6; return normalize(vec3((uv.x - 0.5) * 1.6, 1.0, y)); }\n"
 "  vec4 q = uIVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); return normalize(q.xyz / q.w); }\n"
@@ -320,14 +355,14 @@ const char* kBody =
 "vec3 mirrorRay(vec3 p, vec3 r, out float hit, out float tHit){\n"
 "  hit = 0.0; tHit = 0.0;\n"
 "  float len = uP[10].y, steps = uP[10].z, thick = uP[12].x;\n"
-"  float jit = hash12(gl_FragCoord.xy);\n"   // fixed per pixel (no shimmer), hides the step bands
-"  float tPrev = 0.0; float tCur = 0.0; bool found = false; vec2 sHit = vec2(0.0);\n"
+"  float tPrev = 0.0; float tCur = 0.0; bool found = false; vec2 sHit = vec2(0.0); float rz = abs(dot(r, uFwd.xyz));\n"
 "  for (int i = 0; i < 64; ++i) { if (float(i) >= steps) break;\n"
-"    float f = (float(i) + jit) / steps; tCur = len * f * f + 0.05;\n"
+"    float f = (float(i) + 0.5) / steps; tCur = len * f * f + 0.05;\n"   // 1.6.31: no per-pixel jitter (it was the static / dots)
 "    vec3 q = p + r * tCur; float w; vec2 s = toScreen(q, w);\n"
 "    if (w <= 0.05 || s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0) break;\n"
 "    vec3 sp; if (geo(s, sp)) { float d = vz(q) - vz(sp);\n"
-"      if (d > 0.03 && d < thick + tCur * 0.04 && sp.z > p.z + 0.04 + tCur * 0.012) { found = true; sHit = s; break; } }\n"
+"      float tk = thick + (tCur - tPrev) * rz + tCur * 0.02;\n"   // the step length counts too: long steps do not jump over things
+"      if (d > 0.02 && d < tk && sp.z > p.z + 0.04 + tCur * 0.012) { found = true; sHit = s; break; } }\n"
 "    tPrev = tCur; }\n"
 "  if (!found) return vec3(0.0);\n"
 "  float lo = tPrev, hi = tCur;\n"
@@ -338,7 +373,7 @@ const char* kBody =
 "  hit = clamp(min(e.x, e.y) * 12.0, 0.0, 1.0) * (1.0 - smoothstep(len * 0.7, len, tHit));\n"
 "  vec3 col = texture2D(uTex, sHit).rgb;\n"
 "  if (uP[11].z > 0.001) {\n"   // Blur: grows with the distance to the reflected thing (contact stays sharp)
-"    float rad = uP[11].z * 0.025 * clamp(tHit / (tHit + 6.0), 0.0, 1.0); float a = jit * 6.2832;\n"
+"    float rad = uP[11].z * 0.025 * clamp(tHit / (tHit + 6.0), 0.0, 1.0); float a = 0.7854;\n"
 "    vec2 o1 = vec2(cos(a), sin(a)) * rad * vec2(uRes.y / uRes.x, 1.0); vec2 o2 = vec2(-o1.y, o1.x);\n"
 "    col = col * 0.2 + (texture2D(uTex, sHit + o1).rgb + texture2D(uTex, sHit - o1).rgb + texture2D(uTex, sHit + o2).rgb + texture2D(uTex, sHit - o2).rgb) * 0.2; }\n"
 "  return col; }\n"
@@ -355,6 +390,13 @@ const char* kBody =
 "#endif\n"
 "void main(){\n"
 "  vec3 c = texture2D(uTex, vUV).rgb; vec3 p; bool g = geo(vUV, p);\n"
+"#ifdef F_STORM\n"
+"  { bool wld = g;\n"
+"#if DK == 0\n"
+"    wld = true;\n"
+"#endif\n"
+"    c = stormGrade(c, wld); }\n"
+"#endif\n"
 "  float rain = uEnv.x, wetG = uEnv.y, night = uSun.w, t = uCam.w;\n"
 "  if (g) {\n"
 "    vec3 n = normalAt(vUV, p); float dist = length(p); vec3 wp = p + uCam.xyz; vec3 v = p / max(dist, 1e-3);\n"
@@ -388,6 +430,9 @@ const char* kBody =
 "        float amt = wet * gm * (1.0 - smoothstep(uP[10].x * 0.6, uP[10].x, dist));\n"
 "        c *= 1.0 - uP[9].w * amt;\n"
 "        vec3 r = reflect(v, nm); float hit, th; vec3 rc = mirrorRay(p, r, hit, th);\n"
+"#ifdef F_STORM\n"
+"        rc = stormGrade(rc, true);\n"
+"#endif\n"
 "        float fr = uP[11].x + (1.0 - uP[11].x) * pow(1.0 - max(dot(-v, nm), 0.0), uP[9].y);\n"
 "        float w = clamp(fr * amt * uP[9].x, 0.0, 0.95);\n"
 "        c = mix(c, rc, w * hit);\n"
@@ -474,7 +519,7 @@ const char* kBody =
 "      c = acc / ns; } }\n"
 "#endif\n"
 "#ifdef F_BLOOM\n"
-"  c += texture2D(uAux, uv).rgb * uP[19].y;\n"   // bloom after the blurs (it is the glow on the light)
+"  c += texture2D(uAux, uv).rgb * uP[19].y * (1.0 - clamp(uStorm.x * uP[29].z, 0.0, 1.0));\n"   // bloom after the blurs (it is the glow on the light)
 "#endif\n"
 "#ifdef F_FINISH\n"
 "  { if (uP[24].x > 0.0) { vec2 dc = (uv - 0.5) * uP[24].x * 0.06; vec3 b0 = texture2D(uTex, uv).rgb; c.r += texture2D(uTex, uv + dc).r - b0.r; c.b += texture2D(uTex, uv - dc).b - b0.b; }\n"
@@ -509,6 +554,9 @@ struct State
     float wetFade = 0.f;            // 1.6.30 RainReflection weather fade 0..1
     float grid[4] = {0, 0, 0, 0};   // psground::Upload result for this frame
 } S;
+
+// 1.6.31 StormLight state: kept across a GL context loss (no GL objects)
+struct StormState { float storm = 0.f, target = 0.f, flash = 0.f, day = 1.f; bool init = false; } ST;
 
 const float kTri[6] = { -1.f, -1.f, 3.f, -1.f, -1.f, 3.f };
 
@@ -598,7 +646,8 @@ void Common(Prog& P, const Frame& f, const RT* tgt, float night, const float sky
     glUniform4f(P.u("uSkyH"), skyH[0], skyH[1], skyH[2], 0.f);
     glUniform4f(P.u("uSkyZ"), skyZ[0], skyZ[1], skyZ[2], 0.f);
     glUniform4f(P.u("uDC"), f.cam[0] - S.prevCam[0], f.cam[1] - S.prevCam[1], f.cam[2] - S.prevCam[2], motion ? 1.f : 0.f);
-    glUniform4fv(P.u("uP"), 28, g_s.v);
+    glUniform4fv(P.u("uP"), kSlots / 4, g_s.v);
+    glUniform4f(P.u("uStorm"), ST.storm * V(28 * 4 + 0), ST.flash, ST.day, On(E_STORM) ? 1.f : 0.f);
     glUniform1i(P.u("uGround"), 4);
     {   // 1.6.30: camera-relative grid numbers (no world-size floats in the shader)
         const int N = psground::N; const int cx = (int)S.grid[0], cy = (int)S.grid[1];
@@ -616,6 +665,51 @@ float RainReflectionFade() { return S.wetFade; }
 int   GpuTier() { return g_tier; }
 bool  JPatchLoaded() { return pscompat::JP().present; }
 bool  JPatchWetRoads() { return pscompat::JPatchWetRoads(); }
+
+// 1.6.31 StormLight -------------------------------------------------------------------------------------------------
+// How much each of the game's weathers hides the sun (weather.dat / timecyc order): cloudy LA/SF/Vegas/countryside, rainy
+// SF / countryside (the storm weathers), foggy SF, sandstorm. Unknown ids (timecyc mods with more weathers) count as clear;
+// falling rain (CWeather::Rain) always counts, so modded storms are covered too.
+static float WeatherStorm(int w)
+{
+    switch (w)
+    {
+        case 4: case 7: case 12: case 15: return V(30 * 4 + 0);   // CLOUDY_*
+        case 8: case 16:                  return 1.f;               // RAINY_SF, RAINY_COUNTRYSIDE (thunder storms)
+        case 9:                           return V(30 * 4 + 1);   // FOGGY_SF
+        case 19:                          return V(30 * 4 + 1);   // SANDSTORM_DESERT
+        default:                          return 0.f;
+    }
+}
+void StormTick(const Frame& f)
+{
+    EnsureDefaults();
+    float dt = f.dt; if (!(dt > 0.f)) dt = 0.f; if (dt > 0.25f) dt = 0.25f;   // real seconds, never game minutes
+    float t = 0.f;
+    if (On(E_STORM) && f.underwater < 0.5f)
+    {
+        float wi = f.weatherInterp; if (!(wi >= 0.f)) wi = 0.f; if (wi > 1.f) wi = 1.f;
+        if (f.weatherOld >= 0 && f.weatherNew >= 0) t = WeatherStorm(f.weatherOld) * (1.f - wi) + WeatherStorm(f.weatherNew) * wi;
+        float r = f.rain; if (!(r > 0.f)) r = 0.f;
+        const float fromRain = fminf(r * V(30 * 4 + 2), 1.f);
+        if (fromRain > t) t = fromRain;
+    }
+    ST.target = t;
+    const float tau = fmaxf(V(29 * 4 + 3), 1.f);
+    if (!ST.init) { ST.storm = t; ST.init = true; }               // loading a save in a storm: no 25 s fade at start-up
+    else ST.storm += (t - ST.storm) * (1.f - expf(-dt / tau));
+    if (ST.storm < 0.002f && t <= 0.f) ST.storm = 0.f;
+    // lightning: quick rise, ~0.35 s decay
+    const float fl = (On(E_STORM) && f.lightning > 0.f) ? 1.f : 0.f;
+    ST.flash = fl > ST.flash ? fl : ST.flash * expf(-dt / 0.35f);
+    if (ST.flash < 0.01f) ST.flash = 0.f;
+    const float e = f.sun[2];
+    ST.day = e > 0.2f ? 1.f : (e < -0.1f ? 0.f : (e + 0.1f) / 0.3f);
+}
+float StormFactor()   { EnsureDefaults(); if (!On(E_STORM)) return 0.f; return fminf(ST.storm * V(28 * 4 + 0), 1.f); }
+float StormSunCut()   { return fminf(StormFactor() * V(28 * 4 + 1), 1.f); }
+float StormBloomCut() { return fminf(StormFactor() * V(29 * 4 + 2), 1.f); }
+bool  MirrorOwnsGround() { EnsureDefaults(); return On(E_RAINREFL) && S.wetFade > 0.01f; }
 
 bool Render(const Frame& f)
 {
@@ -655,11 +749,12 @@ bool Render(const Frame& f)
     if (showMask && S.wetFade < 0.006f) S.wetFade = 0.006f;   // the debug view also works when it is dry
     // the game thread samples the ground only while the mirror is visible (or fading in)
     psground::SetCamera(f.cam, f.haveCam && On(E_RAINREFL) && V(12 * 4 + 3) > 0.5f && (S.wetFade > 0.f || rainEff > 0.f || showMask));
-    const bool water  = depth && On(E_WATER);
+    const bool water  = false;   // 1.6.31: WaterFX removed from the menus and switched off (the game's / the deferred water stays)
     const bool vl     = depth && On(E_VLIGHTS) && (f.wet > 0.02f || rainEff > 0.02f) && (night > 0.01f || V(15 * 4 + 3) > 0.01f);
     const bool mxao   = depth && On(E_MXAO);
     const bool ssgi   = depth && On(E_SSGI);
-    const bool surf   = splash || refl || water || vl || mxao || ssgi;
+    const bool storm  = On(E_STORM) && (ST.storm * V(28 * 4 + 0) > 0.004f || ST.flash > 0.01f);   // 1.6.31
+    const bool surf   = splash || refl || water || vl || mxao || ssgi || storm;
     const bool bloom  = On(E_BLOOMDOF) && V(19 * 4 + 0) > 0.5f && V(19 * 4 + 1) > 0.01f;
     const bool dof    = depth && On(E_BLOOMDOF) && V(20 * 4 + 2) > 0.5f && V(20 * 4 + 3) > 0.01f;
     const bool motion = depth && On(E_MOTION) && S.havePrev && V(22 * 4 + 0) > 0.01f;
@@ -726,6 +821,7 @@ bool Render(const Frame& f)
         if (refl && V(12 * 4 + 3) > 0.5f && psground::Available()) { psground::Upload(S.grid); Tex(4, psground::Texture() ? psground::Texture() : S.dummy); }
         else { S.grid[3] = 0.f; Tex(4, S.dummy); }
         std::string d = std::string(dk) + "#define P_SURF\n";
+        if (storm) d += "#define F_STORM\n";
         if (splash) d += "#define F_SPLASH\n"; if (refl) d += "#define F_RREFL\n";
         if (water) d += "#define F_WATER\n"; if (vl) d += "#define F_VLIGHTS\n"; if (mxao) d += "#define F_MXAO\n"; if (ssgi) d += "#define F_SSGI\n";
         Prog* P = Get(d); if (!P) return fail("surface shader failed");

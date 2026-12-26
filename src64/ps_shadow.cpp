@@ -1,3 +1,4 @@
+#include "../common/ps_otherfx.h"   // 1.6.31 StormLight
 #include <cmath>
 #include "ps_shadow.h"
 #include "ps_lightdir.h"
@@ -778,7 +779,8 @@ void DefMaskAndApply(GLint sceneFbo, GLuint depthTex, int w, int h)
     const int mw = (w + scale - 1) / scale, mh = (h + scale - 1) / scale;
     if (!DefEnsureMask(mw, mh)) return;
     const float res = (float)D.mapRes;
-    const float strength = G.s.shadowStrength * G.fade * ((G.s.shadowTimecyc && G.tcValid) ? G.tcMul : 1.f) * g_shadowLightScale;
+    const float strength = G.s.shadowStrength * G.fade * ((G.s.shadowTimecyc && G.tcValid) ? G.tcMul : 1.f) * g_shadowLightScale
+                         * (1.f - psor::StormSunCut());   // 1.6.31 StormLight: the sun shadows fade out under storm clouds (smooth, real time)
 
     glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST);
     glDisable(GL_DITHER); glDisable(GL_POLYGON_OFFSET_FILL); glDepthMask(GL_FALSE); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
