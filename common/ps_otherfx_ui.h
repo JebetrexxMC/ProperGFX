@@ -15,6 +15,7 @@ void DrawOREffect(int e)
     if (on != o.on[e]) { o.on[e] = on; ++o.gen; }
     if (!open) return;
     Note(E.note);
+    if (e == psor::E_RAINREFL && psor::JPatchWetRoads()) Note("JPatch Re3_WetRoadsReflections is on too: two mirrors on the road. Turn one of them off.");
     for (int i = E.first; i < E.first + E.count; ++i)
     {
         const psor::Param& P = psor::kParams[i];
@@ -36,6 +37,12 @@ void DrawOREffect(int e)
             if (RowSlider(P.label, v, P.mn, P.mx, fmt)) ++o.gen;
         }
     }
+    if (e == psor::E_RAINREFL && !Searching())
+    {   // 1.6.30 presets: the look is set by the rays and the blur
+        auto set = [&](float rays, float refine, float blur) { o.v[10 * 4 + 2] = rays; o.v[11 * 4 + 3] = refine; o.v[11 * 4 + 2] = blur; ++o.gen; };
+        if (fsui::Button("Sharp mirror (more rays, no blur)")) set(48.f, 6.f, 0.f);
+        if (fsui::Button("Soft & cheap (fewer rays, blur)")) set(12.f, 2.f, 0.6f);
+    }
     if (!Searching() && fsui::Button("Reset this effect")) { for (int i = E.first; i < E.first + E.count; ++i) o.v[psor::kParams[i].slot] = psor::kParams[i].def; o.on[e] = E.defOn; ++o.gen; }
     FeatureEnd();
 }
@@ -55,4 +62,5 @@ void DrawORStatus()
     const psor::Stats& st = psor::GetStats();
     ImGui::TextDisabled("Rain / fog / AO / post chain: %s", st.status[0] ? st.status : "waiting for gameplay");
     if (st.ok) ImGui::TextDisabled("  %.2f ms CPU side, %d passes, %d shader variants", st.ms, st.passes, st.variants);
+    if (psor::GpuTier() >= 0) ImGui::TextDisabled("  GPU class: %s%s", psor::GpuTier() == 0 ? "low" : (psor::GpuTier() == 2 ? "high" : "mid"), psor::JPatchLoaded() ? ", JPatch loaded" : "");
 }

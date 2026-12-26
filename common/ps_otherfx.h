@@ -2,7 +2,7 @@
 //
 // The effects run in this fixed order, top to bottom. Each one reads the picture the one above it left, so water and
 // the rain reflection can never fight over the same pixels (the reason for the order - see docs/RESEARCH_ZonkaV2.md):
-//    1 RainSplash (ripples, automatic in rain)   2 RainReflection (fake SSR, beta)   3 WaterFX (beta)
+//    1 RainSplash (ripples, automatic in rain)   2 RainReflection (ground mirror SSR, 1.6.30)   3 WaterFX (beta)
 //    4 VehicleLights (road light + splash)       5 MXAO   6 SSGI   7 BloomDOF   8 MotionBlur
 //    9 Finish (CA, sharpen, colour, adaptive contrast)   10 Vignette (the only vignette)
 // 1.6.23: Fog and Tonemap were removed (the mod's own HorizonFog / SimulateHDR tone mapping already do that).
@@ -51,7 +51,7 @@ struct Frame
     float    rain = 0.f, wet = 0.f, underwater = 0.f;
 };
 
-struct Stats { int passes = 0; bool ok = false; int variants = 0; char status[128] = ""; float ms = 0.f; };
+struct Stats { int passes = 0; bool ok = false; int variants = 0; char status[192] = ""; float ms = 0.f; };
 
 extern const Param      kParams[];
 extern const int        kParamCount;
@@ -67,5 +67,9 @@ bool         Active();                         // master on and at least one eff
 bool         Render(const Frame& f);           // GL thread, caller saved the GL state
 void         ContextLost();
 const Stats& GetStats();
+int          GpuTier();                        // 1.6.30: -1 not known yet, 0 low, 1 mid, 2 high
+bool         JPatchLoaded();                   // 1.6.30 (set by main.cpp from AML)
+bool         JPatchWetRoads();                 // JPatch Re3_WetRoadsReflections=1
+float        RainReflectionFade();            // 1.6.30: 0..1 weather fade of the ground mirror
 
 } // namespace psor

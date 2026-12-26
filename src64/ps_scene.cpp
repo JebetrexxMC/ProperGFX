@@ -94,7 +94,7 @@ bool Register()
 }
 
 // ---------------------------------------------------------------- depth upgrade
-struct Target { GLint fbo = 0; GLuint tex = 0, origRb = 0; int w = 0, h = 0, depth = 0, stencil = 0; bool foreign = false, ok = false; };
+struct Target { GLint fbo = 0; GLuint tex = 0, origRb = 0, sepStencil = 0; int w = 0, h = 0, depth = 0, stencil = 0; bool foreign = false, ok = false; };
 std::vector<Target> g_t;
 int  g_sw = 0, g_sh = 0;
 int  g_logSwaps = 0;
@@ -109,6 +109,17 @@ GLuint MakeDepthTex(int w, int h, bool stencil)
     while (glGetError() != GL_NO_ERROR) {}
     if (stencil) glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, w, h, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
     else         glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    // 1.6.30: a GLES 2 context (some Mali / PowerVR / MediaTek drivers, or JPatch / other mods asking for ES2) refuses the sized
+    // ES3 formats - try the unsized OES_depth_texture / OES_packed_depth_stencil ones before giving up
+    if (glGetError() != GL_NO_ERROR)
+    {
+        if (stencil) glTexImage2D(GL_TEXTURE_2D, 0, 0x84F9 /*GL_DEPTH_STENCIL_OES*/, w, h, 0, 0x84F9, 0x84FA /*GL_UNSIGNED_INT_24_8_OES*/, nullptr);
+        else
+        {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+            if (glGetError() != GL_NO_ERROR) glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, nullptr);
+        }
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -121,14 +132,36 @@ GLuint MakeDepthTex(int w, int h, bool stencil)
 
 void AttachTex(GLuint tex, bool stencil)
 {
-    if (stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
-    else         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+    // 1.6.30: depth and stencil points set one by one (valid on GLES 2 + OES_packed_depth_stencil and on GLES 3)
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+    if (stencil) glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
 }
-void AttachRb(GLuint rb, bool stencil)
+
+void AttachRb(GLuint rb, bool stencil, GLuint sepStencil = 0)
 {
-    glFramebufferTexture2D(GL_FRAMEBUFFER, stencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
-    if (stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb);
+    if (sepStencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, sepStencil);   // 1.6.30: depth16 + stencil8 targets
+    else if (stencil) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb);
+}
+
+// 1.6.30: render targets that were deleted (JPatch OptimizeRenderTargetMemory / FixRenderTargetDeleteCulling, resolution
+// changes) must not keep their slot: with 8 dead entries the real scene target was never upgraded = no depth for the effects
+void PruneDead()
+{
+    for (size_t i = 0; i < g_t.size();)
+    {
+        if (g_t[i].fbo && !glIsFramebuffer((GLuint)g_t[i].fbo))
+        {
+            const GLuint tex = g_t[i].tex; const bool mine = !g_t[i].foreign;
+            g_t.erase(g_t.begin() + i);
+            bool shared = false; for (const Target& o : g_t) if (o.tex == tex) shared = true;
+            if (mine && tex && !shared) glDeleteTextures(1, &tex);
+            continue;
+        }
+        ++i;
+    }
 }
 
 // clear the fresh depth (the renderbuffer's content is gone) without changing any state the game tracks
@@ -159,6 +192,7 @@ void Upgrade(GLint fb)
     glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
     if (type == GL_NONE) { while (glGetError() != GL_NO_ERROR) {} return; }
     glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+    if (g_t.size() >= 4) PruneDead();
     Target* t = Find(fb);
     if (type == GL_TEXTURE)
     {
@@ -183,14 +217,21 @@ void Upgrade(GLint fb)
     while (glGetError() != GL_NO_ERROR) {}
     if (!BigEnough(w, h)) return;                                               // ped shadows, reflections, small helpers
     if (ms > 1) { static bool once = false; if (!once) { once = true; Note("scene target %d is multisampled (MSAA x%d) - no readable depth, deferred shadows off", fb, ms); } return; }
-    const bool stencil = sb > 0;
+    // 1.6.30: a separate stencil renderbuffer (depth16 + stencil8 - common on Mali / PowerVR and with JPatch render-target
+    // changes): replace both with one packed depth-stencil texture, and put both back if the driver refuses it
+    GLint sType = 0, sName = 0;
+    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &sType);
+    if (sType == GL_RENDERBUFFER) glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &sName);
+    while (glGetError() != GL_NO_ERROR) {}
+    const GLuint sepStencil = (sType == GL_RENDERBUFFER && sName && sName != name) ? (GLuint)sName : 0;
+    const bool stencil = sb > 0 || sepStencil != 0;
     // a texture made for the same renderbuffer (other targets share the scene depth, e.g. the game's own effects pass)
     GLuint tex = 0;
     for (Target& o : g_t) if (o.ok && !o.foreign && o.origRb == (GLuint)name && o.w == w && o.h == h) { tex = o.tex; break; }
     bool fresh = false;
     if (!tex)
     {
-        if (t && t->tex && !t->foreign && t->w == w && t->h == h && t->stencil == (stencil ? 1 : 0)) tex = t->tex;   // the game re-created its target: same size
+        if (t && t->tex && !t->foreign && t->w == w && t->h == h && t->stencil == (stencil ? 1 : 0) && glIsTexture(t->tex)) tex = t->tex;   // the game re-created its target: same size
         else { tex = MakeDepthTex(w, h, stencil); fresh = true; }
     }
     if (!tex) { ++S.failures; Note("could not create a %dx%d depth texture - deferred shadows off", w, h); S.disabled = S.failures >= 3; return; }
@@ -198,7 +239,7 @@ void Upgrade(GLint fb)
     const GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (st != GL_FRAMEBUFFER_COMPLETE)
     {
-        AttachRb((GLuint)name, stencil);
+        AttachRb((GLuint)name, sb > 0, sepStencil);
         if (fresh) glDeleteTextures(1, &tex);
         while (glGetError() != GL_NO_ERROR) {}
         ++S.failures; S.disabled = S.failures >= 3;
@@ -207,8 +248,8 @@ void Upgrade(GLint fb)
     }
     ClearDepth(stencil);
     while (glGetError() != GL_NO_ERROR) {}
-    if (!t) { if (g_t.size() >= 8) { AttachRb((GLuint)name, stencil); return; } g_t.emplace_back(); t = &g_t.back(); t->fbo = fb; }
-    t->tex = tex; t->origRb = (GLuint)name; t->w = w; t->h = h; t->depth = db; t->stencil = stencil ? 1 : 0; t->ok = true; t->foreign = false;
+    if (!t) { if (g_t.size() >= 8) { AttachRb((GLuint)name, sb > 0, sepStencil); return; } g_t.emplace_back(); t = &g_t.back(); t->fbo = fb; }
+    t->tex = tex; t->origRb = (GLuint)name; t->sepStencil = sepStencil; t->w = w; t->h = h; t->depth = db; t->stencil = stencil ? 1 : 0; t->ok = true; t->foreign = false;
     ++S.swaps; S.targets = (int)g_t.size();
     if (g_logSwaps++ < 6)
         PS_Log("scene: FBO %d %dx%d - game depth renderbuffer %d (%d-bit depth, %d-bit stencil) -> our depth texture %u", fb, w, h, name, db, sb, tex);

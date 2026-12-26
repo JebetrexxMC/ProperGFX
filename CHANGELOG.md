@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.6.30
+
+- Rain ground mirror (Other effects > RainReflection), rebuilt from the reference screenshot: sharp mirror reflections of cars, palms, lights and CJ on wet ground at night.
+  - Ground mask from the game: the mod asks the game where the ground is (`CWorld::FindGroundZFor3DCoord`) on a 64x64 grid of 2.5 m cells around the camera (160 m), at most 72 cells per frame, nearest first. The mirror is drawn only on pixels at that ground height, so car roofs, walls and the tops of objects are not mirrors. Pixels outside the grid, or in cells not sampled yet, fall back to clearly level surfaces only.
+  - Weather: it follows `CWeather::Rain`. It fades in when rain starts (`FadeIn`, 15 s) and fades out after the rain stops (`FadeOut`, 40 s). It is off under water. `KeepWet` keeps a minimum wetness.
+  - Mirror rays: a flat mirror normal plus the splash ripples, `Rays` ray-march steps (4-64) and a binary refine (`Refine`) so the reflection ends exactly at the object. A flat mirror never reflects its own plane, so hits at ground height are rejected. This removes the noisy false hits far away and the gap under objects.
+  - Sharp or soft: more rays with `Blur=0` gives the sharp mirror. Fewer rays with some blur is softer and cheaper. Presets: "Sharp mirror" (48 rays, refine 6, no blur) and "Soft & cheap" (12 rays, refine 2, blur 0.6).
+  - A little sky reflection where the rays find nothing (`SkyAmount`, 0.25). No SSAO/MXAO on the mirror, so the edges come from the rays.
+  - The grid math is camera-relative, so mediump GPUs (Mali) keep precision far from the map centre.
+  - Removed from the old version: the fbm puddles, the "sheen" and the coarse 12-step SSR on the ground. Those caused blobs of reflection everywhere, including on objects. WaterFX keeps its own SSR.
+- JPatch 1.11.1 (`JPatch-v1.11.1.zip`), together with TyFMCGFX on 32-bit and 64-bit. The JPatch source is not public, so the analysis is binary-based (see `docs/RESEARCH_JPatch.md`).
+  - The mod detects JPatch (`net.rusjj.jpatch`), reads its ini (read-only) and logs the overlapping options.
+  - If JPatch `Re3_WetRoadsReflections` is on, the menu warns that the two wet-road effects stack.
+  - 64-bit depth: JPatch `OptimizeRenderTargetMemory` / `IncreasedRenderBuffer` can change how render targets are made. The depth copy now falls back to the GLES2 OES formats (DEPTH_STENCIL_OES / UNSIGNED_INT_24_8_OES, then DEPTH_COMPONENT with UINT, then USHORT). Depth and stencil are attached separately (some Mali / PowerVR drivers reject DEPTH_STENCIL_ATTACHMENT). A separate stencil renderbuffer is restored. Deleted framebuffers are dropped from the cache, and textures are checked before reuse.
+- GPU classes: low (Mali-G31/G51/G52/G57/G71, Mali-T, Adreno 612 and older, most PowerVR), mid (Mali-G68/G72/G76/G77, Adreno 615-639 and 710), high (Mali-G78, G610 and newer, Immortalis, Xclipse, Adreno 640+ and 720+). On a first run without `otherrender.ini`, RainReflection starts with low: 16 rays, refine 3, blur 0.35; mid: 28/4/0.1; high: 48/6/0. The class is shown on the status page.
+- New `otherrender.ini` keys in `[RainReflection]`: `Rays`, `Blur`, `Refine`, `Thickness`, `FadeIn`, `FadeOut`, `GroundMask`, `GroundTol`, `ShowMask`, `KeepWet`, `SkyAmount`, `Mirror`, `MaxDistance`, `RayLength`.
+- Log: `jpatch: ...` and `rain reflection: ground mask ...` at start-up. About every 30 s: `rain reflection: fade=.. rain=.. wetRoads=.. ground cells=.. queries=..`.
+- Host test: `tools/host_rainrefl_test.cpp` (Mesa) checks that dry ground has no reflection, the mirror fades in and out with the rain, an object is mirrored and the ground mask excludes the object.
+- Not tested on a device.
+
 ## 1.6.29
 
 - CJ and car shadow now follow the same sun as the world shadows, which is how Real Shadow Sun 2.7 (`docs/libRealShadowSun.so`) works. Its hooks were studied: CTimeCycle::Update, CShadows::StoreRealTimeShadow, CShadows::StoreShadowForPedObject and CRealTimeShadow::SetLightProperties. It does not draw its own CJ shadow. It re-aims Rockstar's real-time shadow at its clamped sun or moon. TyFMCGFX now does the same with new code. It uses the light the world shadow map already uses (`pslight::FromSun`: MinElevation..MaxElevation, moon at night), and puts it into:

@@ -1,8 +1,9 @@
-// TyFMCGFX (v1.6.29, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
+// TyFMCGFX (v1.6.30, 64-bit source tree: C++/H + GLSL) - AML mod for GTA San Andreas Android 2.10 (arm64-v8a)
 // Every shader is a .glsl file of the source tree (shaders/{vertex,fragment}, SAShaderL-style layout and uniforms) compiled INTO the .so, see ps_glsl.h.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
 #include <dlfcn.h>
+#include <stdarg.h>
 #include "ps_timecyc_live.h"
 #include "ps_timecyc.h"
 #include "ps_touchhook.h"
@@ -56,7 +57,7 @@
   #define PS_GAME_INFO "GTA SA 2.00 (armeabi-v7a)"
 #endif
 
-MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.29, TyFMC)
+MYMOD(net.tyfmcgfx.mobile, TyFMCGFX, 1.6.30, TyFMC)
 NEEDGAME(com.rockstargames.gtasa)
 
 // ---------------------------------------------------------------- game data (all optional, null-checked)
@@ -249,6 +250,10 @@ static bool OtherRender(GLint fb, int w, int h, const PSFrameInfo& fi)
     f.underwater = fi.underwater;
     bool ok = psor::Render(f);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb); glViewport(0, 0, w, h);
+    {   // 1.6.30: about every 30 s
+        static int tick = 0;
+        if (++tick >= 1800) { tick = 0; PS_FileLog("rain reflection: fade=%.2f rain=%.2f wetRoads=%.2f ground cells=%d queries=%d", psor::RainReflectionFade(), f.rain, f.wet, psground::ValidCells(), psground::TakeQueries()); }
+    }
     return ok;
 }
 
@@ -754,6 +759,7 @@ DECL_HOOKv(RenderScene, bool b)
     // 1.6.25: the game FX quality is never forced
     g_sceneCalls.fetch_add(1, std::memory_order_relaxed);   // gameplay detection (see OnFrame)
     RockstarShadowFrame();   // 1.6.28
+    psground::GameTick();    // 1.6.30: game-thread ground samples for the rain mirror (before the scene is drawn)
     Scene_PostEvent(PS_EV_BEFORE_SCENE);
     RenderScene(b);
     Scene_PostEvent(PS_EV_AFTER_SCENE);
@@ -1171,6 +1177,16 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     SET_TO(g_pUserPause,   aml->GetSym(hGame, "_ZN6CTimer11m_UserPauseE"));
     SET_TO(g_pCodePause,   aml->GetSym(hGame, "_ZN6CTimer11m_CodePauseE"));
     SET_TO(g_pRain,        aml->GetSym(hGame, "_ZN8CWeather4RainE"));
+    {   // 1.6.30 running next to JPatch: read (never write) its ini and log the options that touch the same things
+        pscompat::JP().present = aml->HasMod("net.rusjj.jpatch");
+        if (pscompat::JP().present) pscompat::ReadJPatchIni(aml->GetConfigPath());
+        pscompat::LogJPatch([](const char* fmt, ...) { char b[600]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof(b), fmt, a); va_end(a); PS_FileLog("%s", b); });
+    }
+    {   // 1.6.30 RainReflection ground mask: the game's own ground height (CWorld::FindGroundZFor3DCoord, buildings + objects)
+        void* fg = (void*)aml->GetSym(hGame, "_ZN6CWorld21FindGroundZFor3DCoordEfffPbPP7CEntity");
+        psground::Init(fg);
+        PS_FileLog("rain reflection: ground mask %s (CWorld::FindGroundZFor3DCoord %p, %dx%d cells of %.1f m)", fg ? "from the game" : "MISSING - level-surface fallback", fg, (int)psground::N, (int)psground::N, psground::kCell);
+    }
     SET_TO(g_findPlayerVehicle, aml->GetSym(hGame, "_Z17FindPlayerVehicleib"));
     SET_TO(g_pLightning,   aml->GetSym(hGame, "_ZN8CWeather14LightningFlashE"));
     SET_TO(g_pStreamMem,   aml->GetSym(hGame, "_ZN10CStreaming18ms_memoryAvailableE"));

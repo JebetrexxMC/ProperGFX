@@ -120,3 +120,25 @@ The shadow section is now `[DynamicShadow]`. An existing `[Shadow]` or `[Dynamic
 
 * `[PerformanceOverlay]` is removed. Old keys are ignored.
 * DetailTextures is no longer applied to clouds, sky, glass or particles.
+
+## Changed in 1.6.30 (`files/TyFMCGFX/otherrender.ini`, `[RainReflection]`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| Strength | 1 | Reflection strength (0-2). |
+| Fresnel | 4 | Fresnel sharpness (1-8). |
+| SkyAmount | 0.25 | Sky reflection where the rays find nothing. |
+| Darken | 0.35 | Wet ground darkening. |
+| MaxDistance | 160 | Metres where the mirror fades out. |
+| RayLength | 80 | Ray length in metres. |
+| Rays | 40 | Ray steps 4-64. More is sharper, fewer is cheaper. First run: low GPU 16, mid 28, high 48. |
+| KeepWet | 0 | Wetness kept when it is dry. |
+| Mirror | 0.35 | Base reflectance (F0). |
+| Blur | 0 | 0 = sharp mirror, up to 1 = soft. |
+| Refine | 5 | Binary refine steps on a hit (0-8), for sharp edges. |
+| Thickness | 1.2 | Object thickness (m); rays pass behind thinner things. |
+| FadeIn | 15 | Seconds to fade in when rain starts. |
+| FadeOut | 40 | Seconds to fade out after the rain stops. |
+| GroundMask | 1 | Only on the game's ground (from `CWorld::FindGroundZFor3DCoord`). |
+| GroundTol | 0.35 | Ground height tolerance (m). |
+| ShowMask | 0 | Debug: paint the ground mask red. |

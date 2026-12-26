@@ -1,6 +1,8 @@
 // TyFMCGFX 1.6.20 - [OtherRender] implementation. Include once, in main.cpp of each build (after the GLES2 headers).
 #pragma once
 #include "ps_otherfx.h"
+#include "ps_ground.h"   // 1.6.30 RainReflection ground mask (game collision)
+#include "ps_compat.h"   // 1.6.30 GPU class + JPatch
 #include <GLES2/gl2.h>
 #include <string>
 #include <map>
@@ -23,15 +25,24 @@ const Param kParams[] = {
     { "Ripple",       "Ripple radius (m)",               0.1f,  1.f,   0.4f,  S(8,0), PT_FLOAT },
     { "Distance",     "Draw distance (m)",               5.f,   60.f,  25.f,  S(8,1), PT_FLOAT },
     { "ManualRain",   "Manual rain (0 = the game's rain)", 0.f, 1.f,   0.0f,  S(8,2), PT_FLOAT },
-    // 2 RainReflection (P9, P10)
+    // 2 RainReflection (P9..P12, P26) - 1.6.30: ground mirror from the game's ground data, weather fade, rays / blur
     { "Strength",     "Reflection strength",             0.f,   2.f,   1.0f,  S(9,0), PT_FLOAT },
-    { "Fresnel",      "Fresnel sharpness",               1.f,   8.f,   3.0f,  S(9,1), PT_FLOAT },
-    { "Sheen",        "Wet sheen (everywhere)",          0.f,   1.f,   0.7f,  S(9,2), PT_FLOAT },
-    { "Darken",       "Wet ground darkening",            0.f,   0.8f,  0.25f, S(9,3), PT_FLOAT },
-    { "MaxDistance",  "Reflections fade out (m)",        20.f,  400.f, 150.f, S(10,0), PT_FLOAT },
-    { "RayLength",    "Ray length (m)",                  5.f,   200.f, 60.f,  S(10,1), PT_FLOAT },
-    { "Steps",        "Ray steps",                       6.f,   20.f,  12.f,  S(10,2), PT_INT },
+    { "Fresnel",      "Fresnel sharpness",               1.f,   8.f,   4.0f,  S(9,1), PT_FLOAT },
+    { "SkyAmount",    "Sky reflection (where rays miss)", 0.f,  1.f,   0.25f, S(9,2), PT_FLOAT },
+    { "Darken",       "Wet ground darkening",            0.f,   0.8f,  0.35f, S(9,3), PT_FLOAT },
+    { "MaxDistance",  "Reflections fade out (m)",        20.f,  400.f, 160.f, S(10,0), PT_FLOAT },
+    { "RayLength",    "Ray length (m)",                  5.f,   200.f, 80.f,  S(10,1), PT_FLOAT },
+    { "Rays",         "Rays (more = sharper, fewer = cheaper)", 4.f, 64.f, 40.f, S(10,2), PT_INT },
     { "KeepWet",      "Kept wetness when it is dry",     0.f,   1.f,   0.0f,  S(10,3), PT_FLOAT },
+    { "Mirror",       "Mirror (base reflectance)",       0.f,   1.f,   0.35f, S(11,0), PT_FLOAT },
+    { "Blur",         "Blur (0 = sharp mirror)",         0.f,   1.f,   0.0f,  S(11,2), PT_FLOAT },
+    { "Refine",       "Hit refine steps (sharp edges)",  0.f,   8.f,   5.f,   S(11,3), PT_INT },
+    { "Thickness",    "Object thickness (m)",            0.1f,  4.f,   1.2f,  S(12,0), PT_FLOAT },
+    { "FadeIn",       "Fade in when rain starts (s)",    0.5f,  120.f, 15.f,  S(12,1), PT_FLOAT },
+    { "FadeOut",      "Fade out when rain stops (s)",    0.5f,  300.f, 40.f,  S(12,2), PT_FLOAT },
+    { "GroundMask",   "Only on the game's ground",       0.f,   1.f,   1.f,   S(12,3), PT_BOOL },
+    { "GroundTol",    "Ground height tolerance (m)",     0.05f, 1.5f,  0.35f, S(26,0), PT_FLOAT },
+    { "ShowMask",     "Show the ground mask (debug)",    0.f,   1.f,   0.f,   S(26,1), PT_BOOL },
     // 3 WaterFX (P13, P14)
     { "WaterLevel",   "Water level (m, sea = 0)",       -5.f,   50.f,  0.0f,  S(13,0), PT_FLOAT },
     { "Waves",        "Wave strength",                   0.f,   2.f,   1.0f,  S(13,1), PT_FLOAT },
@@ -96,19 +107,20 @@ const int kParamCount = (int)(sizeof(kParams) / sizeof(kParams[0]));
 
 const EffectInfo kEffects[E_COUNT] = {
     { "RainSplash",     "RainSplash - ripples (automatic in rain)",           "Automatic when it rains: drops hitting the ground with rings and splashes.", true, 0, 7 },
-    { "RainReflection", "RainReflection - fake SSR (BETA, automatic in rain)", "Automatic when it rains / roads are wet: puddles and wet roads mirror what is on screen and the sky.", true, 7, 8 },
-    { "WaterFX",        "WaterFX - waves, glitter & foam (BETA)",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 15, 8 },
-    { "VehicleLights",  "VehicleLights - road splash",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 23, 6 },
-    { "MXAO",           "MXAO - contact ambient occlusion",                           "Ambient occlusion: contact shade in corners and under objects.", false, 29, 4 },
-    { "SSGI",           "SSGI - bounce light",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 33, 4 },
-    { "BloomDOF",       "BloomDOF - bloom & far blur",         "Glow around bright light, and an optional far blur.", false, 37, 12 },
-    { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 49, 4 },
-    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 53, 8 },
-    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 61, 4 },
+    { "RainReflection", "RainReflection - ground mirror SSR (automatic in rain)", "Automatic in rain: the ground the game reports (roads, pavements, floors - not cars, peds or car roofs) turns into a mirror of what is on screen, with a little sky. Fades in when the rain starts and out when it stops. Sharp: more rays, no blur. Cheaper: fewer rays, some blur.", true, 7, 17 },
+    { "WaterFX",        "WaterFX - waves, glitter & foam (BETA)",                   "Waves, sky / object reflection, sun glitter and shore foam on the sea (at the water level).", false, 24, 8 },
+    { "VehicleLights",  "VehicleLights - road splash",    "Car lights and lamps streak on the wet road and glow in the rain spray.", true, 32, 6 },
+    { "MXAO",           "MXAO - contact ambient occlusion",                           "Ambient occlusion: contact shade in corners and under objects.", false, 38, 4 },
+    { "SSGI",           "SSGI - bounce light",                           "Bounce light: bright coloured surfaces tint the surfaces next to them.", false, 42, 4 },
+    { "BloomDOF",       "BloomDOF - bloom & far blur",         "Glow around bright light, and an optional far blur.", false, 46, 12 },
+    { "MotionBlur",     "MotionBlur",                     "Blur when the camera turns or moves fast. Near things (your player / car) stay sharp.", false, 58, 4 },
+    { "Finish",         "Finish - CA, sharpen, colour, contrast", "Chromatic aberration, sharpen, colour gradient and contrast-adaptive contrast.", true, 62, 8 },
+    { "Vignette",       "Vignette",                       "Darker screen edges. The only vignette in the mod.", true, 70, 4 },
 };
 
 namespace {
 Settings g_s; bool g_init = false; unsigned g_savedGen = 0; Stats g_st;
+bool g_freshIni = false; int g_tier = -1;   // 1.6.30: first run -> RainReflection quality from the GPU class
 void EnsureDefaults() { if (!g_init) { Defaults(g_s); g_init = true; } }
 }
 
@@ -126,7 +138,7 @@ void Load(const char* path)
 {
     EnsureDefaults();
     FILE* f = fopen(path, "r");
-    if (!f) { Save(path); return; }
+    if (!f) { g_freshIni = true; Save(path); return; }
     char line[256], sec[64] = "";
     while (fgets(line, sizeof(line), f))
     {
@@ -221,6 +233,10 @@ const char* kHead =
 "uniform vec4 uDC;\n"             // camera moved since last frame (xyz), w motion valid
 "uniform vec4 uDir;\n"            // blur direction / misc per pass
 "uniform vec4 uP[28];\n"
+"uniform sampler2D uGround;\n"   // unit 4: 1.6.30 ground height grid from the game (RG height, B valid)
+"uniform vec4 uGrid;\n"          // centre cell x, y (mod cells), height base - camera z, 1 = grid usable
+"uniform vec4 uGrid2;\n"         // camera xy - centre cell origin (m): everything camera relative = safe on mediump GPUs
+"uniform vec4 uWet;\n"           // x rain-reflection fade (weather), y cell size (m), z cells per side, w 1 = use the ground grid
 "float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
 "vec2 hash22(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }\n"
 "float vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);\n"
@@ -295,6 +311,48 @@ const char* kBody =
 "      vec2 e = min(s, 1.0 - s); hit = clamp(min(e.x, e.y) * 10.0, 0.0, 1.0) * (1.0 - f * 0.5); return texture2D(uTex, s).rgb; } }\n"
 "  }\n"
 "  return vec3(0.0); }\n"
+// 1.6.30 RainReflection ray: many short steps (Rays), then a binary refine on the step that crossed the scene, so the
+// mirrored silhouette ends exactly at the object (no SSAO / no blur needed for the edge). Depth is compared along the
+// camera forward (view z), with a thickness so rays pass behind thin things instead of smearing them.
+// A flat mirror never reflects its own plane: hits at the ground height are rejected (stops grazing self-hits far away).
+"#ifdef F_RREFL\n"
+"float vz(vec3 q){ return dot(q, uFwd.xyz); }\n"
+"vec3 mirrorRay(vec3 p, vec3 r, out float hit, out float tHit){\n"
+"  hit = 0.0; tHit = 0.0;\n"
+"  float len = uP[10].y, steps = uP[10].z, thick = uP[12].x;\n"
+"  float jit = hash12(gl_FragCoord.xy);\n"   // fixed per pixel (no shimmer), hides the step bands
+"  float tPrev = 0.0; float tCur = 0.0; bool found = false; vec2 sHit = vec2(0.0);\n"
+"  for (int i = 0; i < 64; ++i) { if (float(i) >= steps) break;\n"
+"    float f = (float(i) + jit) / steps; tCur = len * f * f + 0.05;\n"
+"    vec3 q = p + r * tCur; float w; vec2 s = toScreen(q, w);\n"
+"    if (w <= 0.05 || s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0) break;\n"
+"    vec3 sp; if (geo(s, sp)) { float d = vz(q) - vz(sp);\n"
+"      if (d > 0.03 && d < thick + tCur * 0.04 && sp.z > p.z + 0.04 + tCur * 0.012) { found = true; sHit = s; break; } }\n"
+"    tPrev = tCur; }\n"
+"  if (!found) return vec3(0.0);\n"
+"  float lo = tPrev, hi = tCur;\n"
+"  for (int k = 0; k < 8; ++k) { if (float(k) >= uP[11].w) break; float m = 0.5 * (lo + hi);\n"
+"    vec3 q = p + r * m; float w; vec2 s = toScreen(q, w); vec3 sp;\n"
+"    if (geo(s, sp) && vz(q) > vz(sp)) { hi = m; sHit = s; } else lo = m; }\n"
+"  tHit = hi; vec2 e = min(sHit, 1.0 - sHit);\n"
+"  hit = clamp(min(e.x, e.y) * 12.0, 0.0, 1.0) * (1.0 - smoothstep(len * 0.7, len, tHit));\n"
+"  vec3 col = texture2D(uTex, sHit).rgb;\n"
+"  if (uP[11].z > 0.001) {\n"   // Blur: grows with the distance to the reflected thing (contact stays sharp)
+"    float rad = uP[11].z * 0.025 * clamp(tHit / (tHit + 6.0), 0.0, 1.0); float a = jit * 6.2832;\n"
+"    vec2 o1 = vec2(cos(a), sin(a)) * rad * vec2(uRes.y / uRes.x, 1.0); vec2 o2 = vec2(-o1.y, o1.x);\n"
+"    col = col * 0.2 + (texture2D(uTex, sHit + o1).rgb + texture2D(uTex, sHit - o1).rgb + texture2D(uTex, sHit + o2).rgb + texture2D(uTex, sHit - o2).rgb) * 0.2; }\n"
+"  return col; }\n"
+// ground mask: compare the pixel height with the game's ground at the 4 nearest cells (min distance = curbs / steps keep their edge)
+"float gCell(vec2 rel, float z, out float ok){\n"   // rel = cell offset from the centre cell, z = height above the camera
+"  ok = 0.0; if (abs(rel.x) > uWet.z * 0.5 - 1.0 || abs(rel.y) > uWet.z * 0.5 - 1.0) return 1e4;\n"
+"  vec4 t = texture2D(uGround, (mod(rel + uGrid.xy, uWet.z) + 0.5) / uWet.z); if (t.b < 0.5) return 1e4;\n"
+"  float h = (t.r * 65280.0 + t.g * 255.0 - 32768.0) / 32768.0 * 256.0 + uGrid.z; ok = 1.0; return abs(z - h); }\n"
+"float groundMask(vec3 p, float dist, out float known){\n"
+"  vec2 g = (p.xy + uGrid2.xy) / uWet.y - 0.5; vec2 i = floor(g); float o0, o1, o2, o3;\n"
+"  float d = min(min(gCell(i, p.z, o0), gCell(i + vec2(1.0, 0.0), p.z, o1)), min(gCell(i + vec2(0.0, 1.0), p.z, o2), gCell(i + vec2(1.0, 1.0), p.z, o3)));\n"
+"  known = max(max(o0, o1), max(o2, o3)); float tol = uP[26].x + dist * 0.006;\n"
+"  return 1.0 - smoothstep(tol, tol * 2.0, d); }\n"
+"#endif\n"
 "void main(){\n"
 "  vec3 c = texture2D(uTex, vUV).rgb; vec3 p; bool g = geo(vUV, p);\n"
 "  float rain = uEnv.x, wetG = uEnv.y, night = uSun.w, t = uCam.w;\n"
@@ -304,7 +362,7 @@ const char* kBody =
 "#ifdef F_WATER\n"
 "    water = n.z > 0.85 && abs(wp.z - uP[13].x) < uP[14].w + dist * 0.004;\n"
 "#endif\n"
-"    vec3 nr = n;\n"
+"    vec3 nr = n; float reflMask = 0.0;\n"
 "#ifdef F_SPLASH\n"
 "    { float r = max(rain, uP[8].z); if (r > 0.02 && n.z > 0.8 && !water && dist < uP[8].y) {\n"
 "      float cs = uP[7].z; vec2 gp = wp.xy / cs; vec2 cell = floor(gp); vec2 f = fract(gp); float acc = 0.0, flash = 0.0;\n"
@@ -317,14 +375,24 @@ const char* kBody =
 "      nr = normalize(n + vec3(hash22(cell) - 0.5, 0.0) * acc * 0.3); } }\n"
 "#endif\n"
 "#ifdef F_RREFL\n"
-"    { float wet = clamp(max(max(wetG, rain), uP[10].w), 0.0, 1.0); if (wet > 0.02 && nr.z > 0.85 && !water && dist < uP[10].x) {\n"
-"      float puddle = smoothstep(0.45, 0.7, fbm(wp.xy * 0.25)) ; float amt = wet * mix(uP[9].z, 1.0, puddle);\n"
-"      c *= 1.0 - uP[9].w * wet;\n"
-"      vec3 r = reflect(v, nr); float hit; vec3 rc = ssr(p, r, uP[10].y, uP[10].z, hit);\n"
-"      vec3 env = skyCol(r) * mix(1.0, 0.3, night); rc = mix(env, rc, hit);\n"
-"      float fr = 0.04 + 0.96 * pow(1.0 - max(dot(-v, nr), 0.0), uP[9].y);\n"
-"      float fade = 1.0 - smoothstep(uP[10].x * 0.6, uP[10].x, dist);\n"
-"      c = mix(c, rc, clamp(fr * amt * uP[9].x * fade, 0.0, 0.9)); } }\n"
+// 1.6.30: the mirror is drawn only where the GAME says the ground is (uGround), flat (0,0,1) normal + the splash ripples,
+// strength from the weather fade (uWet.x: up when it rains, down when it stops), a little sky where the rays find nothing.
+"    { float wet = uWet.x; if (wet > 0.005 && !water && dist < uP[10].x) {\n"
+"      float known = 0.0, gm = 1.0;\n"
+"      if (uWet.w > 0.5 && uGrid.w > 0.5) gm = groundMask(p, dist, known);\n"
+"      float fb = smoothstep(0.88, 0.97, n.z);\n"   // outside the 160 m grid / not sampled yet: only clearly level surfaces
+"      gm = mix(fb, gm * step(0.55, n.z), known);\n"
+"      if (uP[26].y > 0.5) { c = mix(c, vec3(1.0, 0.1, 0.1), gm * 0.6); }\n"
+"      else if (gm > 0.01) {\n"
+"        vec3 nm = normalize(vec3(0.0, 0.0, 1.0) + (nr - n));\n"
+"        float amt = wet * gm * (1.0 - smoothstep(uP[10].x * 0.6, uP[10].x, dist));\n"
+"        c *= 1.0 - uP[9].w * amt;\n"
+"        vec3 r = reflect(v, nm); float hit, th; vec3 rc = mirrorRay(p, r, hit, th);\n"
+"        float fr = uP[11].x + (1.0 - uP[11].x) * pow(1.0 - max(dot(-v, nm), 0.0), uP[9].y);\n"
+"        float w = clamp(fr * amt * uP[9].x, 0.0, 0.95);\n"
+"        c = mix(c, rc, w * hit);\n"
+"        c += skyCol(r) * mix(1.0, 0.3, night) * uP[9].z * w * (1.0 - hit);\n"
+"        reflMask = w; } } }\n"
 "#endif\n"
 "#ifdef F_WATER\n"
 "    if (water) {\n"
@@ -363,7 +431,7 @@ const char* kBody =
 "#if defined(F_MXAO) || defined(F_SSGI)\n"
 "    { vec4 a = texture2D(uAux2, vUV);\n"
 "#ifdef F_MXAO\n"
-"      c *= 1.0 - clamp(a.a * uP[17].x * 0.6, 0.0, 0.9);\n"
+"      c *= 1.0 - clamp(a.a * uP[17].x * 0.6, 0.0, 0.9) * (1.0 - reflMask);\n"
 "#endif\n"
 "#ifdef F_SSGI\n"
 "      c += a.rgb * mix(vec3(1.0), c / max(luma(c), 0.05), 0.5) * uP[18].x * 0.35;\n"
@@ -438,6 +506,8 @@ struct State
     std::map<std::string, Prog> progs;
     float prevVP[16]; float prevCam[3] = {0, 0, 0}; bool havePrev = false;
     GLuint dummy = 0;
+    float wetFade = 0.f;            // 1.6.30 RainReflection weather fade 0..1
+    float grid[4] = {0, 0, 0, 0};   // psground::Upload result for this frame
 } S;
 
 const float kTri[6] = { -1.f, -1.f, 3.f, -1.f, -1.f, 3.f };
@@ -529,11 +599,23 @@ void Common(Prog& P, const Frame& f, const RT* tgt, float night, const float sky
     glUniform4f(P.u("uSkyZ"), skyZ[0], skyZ[1], skyZ[2], 0.f);
     glUniform4f(P.u("uDC"), f.cam[0] - S.prevCam[0], f.cam[1] - S.prevCam[1], f.cam[2] - S.prevCam[2], motion ? 1.f : 0.f);
     glUniform4fv(P.u("uP"), 28, g_s.v);
+    glUniform1i(P.u("uGround"), 4);
+    {   // 1.6.30: camera-relative grid numbers (no world-size floats in the shader)
+        const int N = psground::N; const int cx = (int)S.grid[0], cy = (int)S.grid[1];
+        const int mx = ((cx % N) + N) % N, my = ((cy % N) + N) % N;
+        glUniform4f(P.u("uGrid"), (float)mx, (float)my, S.grid[2] - f.cam[2], S.grid[3]);
+        glUniform4f(P.u("uGrid2"), (float)((double)f.cam[0] - (double)cx * psground::kCell), (float)((double)f.cam[1] - (double)cy * psground::kCell), 0.f, 0.f);
+    }
+    glUniform4f(P.u("uWet"), S.wetFade, psground::kCell, (float)psground::N, V(12 * 4 + 3) > 0.5f && psground::Available() ? 1.f : 0.f);
 }
 
 } // namespace
 
-void ContextLost() { S = State(); }
+void ContextLost() { S = State(); psground::ContextLost(); }
+float RainReflectionFade() { return S.wetFade; }
+int   GpuTier() { return g_tier; }
+bool  JPatchLoaded() { return pscompat::JP().present; }
+bool  JPatchWetRoads() { return pscompat::JPatchWetRoads(); }
 
 bool Render(const Frame& f)
 {
@@ -541,6 +623,15 @@ bool Render(const Frame& f)
     g_st.passes = 0; g_st.ok = false;
     if (!Active() || S.failed || f.w < 16 || f.h < 16) { if (S.failed) snprintf(g_st.status, sizeof(g_st.status), "off - shader failed (see the line above)"); return false; }
     const auto t0 = std::chrono::steady_clock::now();
+    if (g_tier < 0)
+    {   // 1.6.30: every GPU class gets a working mirror - low (Mali-G57 ..) cheaper rays + a little blur, high the sharp mirror
+        g_tier = pscompat::GpuTier((const char*)glGetString(GL_RENDERER));
+        if (g_freshIni)
+        {
+            const float rays[3] = { 16.f, 28.f, 48.f }, ref[3] = { 3.f, 4.f, 6.f }, blur[3] = { 0.35f, 0.1f, 0.f };
+            g_s.v[10 * 4 + 2] = rays[g_tier]; g_s.v[11 * 4 + 3] = ref[g_tier]; g_s.v[11 * 4 + 2] = blur[g_tier]; ++g_s.gen;
+        }
+    }
     const bool depth = f.depthTex && f.depthKind && f.haveCam;
     const float night = f.sun[2] > 0.05f ? 0.f : (f.sun[2] < -0.15f ? 1.f : (0.05f - f.sun[2]) / 0.2f);
     float skyH[3], skyZ[3]; SkyColours(f, night, skyH, skyZ);
@@ -548,7 +639,22 @@ bool Render(const Frame& f)
 
     // which passes this frame
     const bool splash = depth && On(E_RAINSPLASH) && (rainEff > 0.02f || V(8 * 4 + 2) > 0.02f);
-    const bool refl   = depth && On(E_RAINREFL) && (rainEff > 0.02f || f.wet > 0.02f || V(10 * 4 + 3) > 0.02f);
+    // 1.6.30 RainReflection follows the weather: CWeather::Rain (falling rain) drives it up over FadeIn seconds, and once the
+    // rain stops it fades out over FadeOut seconds. KeepWet holds a minimum; under water it is off.
+    {
+        float dt = f.dt; if (!(dt > 0.f)) dt = 0.f; if (dt > 0.25f) dt = 0.25f;
+        float target = rainEff * 2.5f; if (target > 1.f) target = 1.f;
+        if (V(10 * 4 + 3) > target) target = V(10 * 4 + 3);
+        if (f.underwater > 0.5f || !On(E_RAINREFL)) target = 0.f;
+        const float tau = target > S.wetFade ? V(12 * 4 + 1) : V(12 * 4 + 2);
+        S.wetFade += (target - S.wetFade) * (1.f - expf(-dt / (tau > 0.05f ? tau : 0.05f)));
+        if (S.wetFade < 0.001f && target <= 0.f) S.wetFade = 0.f;
+    }
+    const bool showMask = On(E_RAINREFL) && V(26 * 4 + 1) > 0.5f;
+    const bool refl   = depth && On(E_RAINREFL) && (S.wetFade > 0.005f || showMask);
+    if (showMask && S.wetFade < 0.006f) S.wetFade = 0.006f;   // the debug view also works when it is dry
+    // the game thread samples the ground only while the mirror is visible (or fading in)
+    psground::SetCamera(f.cam, f.haveCam && On(E_RAINREFL) && V(12 * 4 + 3) > 0.5f && (S.wetFade > 0.f || rainEff > 0.f || showMask));
     const bool water  = depth && On(E_WATER);
     const bool vl     = depth && On(E_VLIGHTS) && (f.wet > 0.02f || rainEff > 0.02f) && (night > 0.01f || V(15 * 4 + 3) > 0.01f);
     const bool mxao   = depth && On(E_MXAO);
@@ -617,6 +723,8 @@ bool Render(const Frame& f)
     // ---- 1..7 on the world
     if (surf)
     {
+        if (refl && V(12 * 4 + 3) > 0.5f && psground::Available()) { psground::Upload(S.grid); Tex(4, psground::Texture() ? psground::Texture() : S.dummy); }
+        else { S.grid[3] = 0.f; Tex(4, S.dummy); }
         std::string d = std::string(dk) + "#define P_SURF\n";
         if (splash) d += "#define F_SPLASH\n"; if (refl) d += "#define F_RREFL\n";
         if (water) d += "#define F_WATER\n"; if (vl) d += "#define F_VLIGHTS\n"; if (mxao) d += "#define F_MXAO\n"; if (ssgi) d += "#define F_SSGI\n";
@@ -665,10 +773,12 @@ bool Render(const Frame& f)
         Common(*P, f, t, night, skyH, skyZ, motion); Tex(0, cur); Tex(2, bloomTex); Tex(3, dofTex); Draw();
     }
     if (f.haveCam) { memcpy(S.prevVP, f.vp, sizeof(S.prevVP)); memcpy(S.prevCam, f.cam, sizeof(S.prevCam)); S.havePrev = true; }
+    Tex(4, 0);   // 1.6.30: do not leave the ground grid bound for the game
     glActiveTexture(GL_TEXTURE0);
     g_st.ok = true;
     g_st.ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    snprintf(g_st.status, sizeof(g_st.status), "on - %d passes%s%s", g_st.passes, depth ? "" : " (no scene depth: sky / world effects wait)", f.depthKind == 2 ? ", depth 1/2 res" : "");
+    snprintf(g_st.status, sizeof(g_st.status), "on - %d passes%s%s, rain mirror %.0f%% (ground %s, %d cells)", g_st.passes, depth ? "" : " (no scene depth: sky / world effects wait)", f.depthKind == 2 ? ", depth 1/2 res" : "",
+             S.wetFade * 100.f, psground::Available() ? (S.grid[3] > 0.5f ? "game" : "idle") : "n/a", psground::ValidCells());
     return true;
 }
 
